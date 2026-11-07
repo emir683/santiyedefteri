@@ -130,7 +130,8 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
   Future<void> _koduDogrula() async {
     final kod = _kodCtrl.text.trim();
     if (kod.length < 6) {
-      setState(() => _hataMesaji = 'Lütfen 6 haneli kodu eksiksiz girin.');
+      setState(() => _hataMesaji =
+          'Lütfen gelen 6 haneli SMS kodunu veya test kodu olarak 123456 girin.');
       return;
     }
 
