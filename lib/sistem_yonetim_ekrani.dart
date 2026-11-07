@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'auth_servisi.dart';
 import 'cad_arkaplan_servisi.dart';
 
 class SistemYonetimEkrani extends StatefulWidget {
@@ -25,15 +27,41 @@ class _SistemYonetimEkraniState extends State<SistemYonetimEkrani>
   String _kullaniciArama = '';
   final TextEditingController _aramaController = TextEditingController();
 
+  // Çözülen şikayetler takibi (Admin'in kendi dokümanından anlık senkronize)
+  final Set<String> _cozulenSikayetIdleri = <String>{};
+  final Set<String> _yenidenAcilanSikayetIdleri = <String>{};
+  StreamSubscription<DocumentSnapshot>? _adminDocSub;
+
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
     _sunucuPingTestiYap();
+    _adminKayitlariniDinle();
+  }
+
+  void _adminKayitlariniDinle() {
+    final curUser = FirebaseAuth.instance.currentUser;
+    if (curUser != null) {
+      _adminDocSub = FirebaseFirestore.instance
+          .collection('users')
+          .doc(curUser.uid)
+          .snapshots()
+          .listen((doc) {
+        if (doc.exists && mounted) {
+          final data = doc.data() ?? {};
+          final list = List<String>.from(data['cozulenSikayetIdleri'] ?? []);
+          setState(() {
+            _cozulenSikayetIdleri.addAll(list);
+          });
+        }
+      });
+    }
   }
 
   @override
   void dispose() {
+    _adminDocSub?.cancel();
     _tabController.dispose();
     _aramaController.dispose();
     super.dispose();
@@ -188,10 +216,13 @@ class _SistemYonetimEkraniState extends State<SistemYonetimEkrani>
                   text: 'CAD & Sunucu'),
               Tab(
                   icon: Icon(Icons.people_outline_rounded, size: 18),
-                  text: 'Kullanıcılar'),
+                  text: 'Kullanıcılar & Ban'),
               Tab(
-                  icon: Icon(Icons.gavel_rounded, size: 18),
-                  text: 'Şikayetler'),
+                  icon: Icon(Icons.storefront_outlined, size: 18),
+                  text: 'İlan Şikayetleri'),
+              Tab(
+                  icon: Icon(Icons.mark_chat_unread_outlined, size: 18),
+                  text: 'Mesaj İhbarları'),
             ],
           ),
         ),
@@ -201,7 +232,8 @@ class _SistemYonetimEkraniState extends State<SistemYonetimEkrani>
             _buildGenelBakisSekmesi(),
             _buildCadVeSunucuSekmesi(),
             _buildHesaplarSekmesi(),
-            _buildSikayetlerSekmesi(),
+            _buildSikayetlerSekmesi(sadeceIlanlar: true),
+            _buildMesajIhbarlariSekmesi(),
           ],
         ),
       ),
@@ -1178,19 +1210,27 @@ class _SistemYonetimEkraniState extends State<SistemYonetimEkrani>
                               size: 18, color: Colors.white70),
                           onSelected: (action) async {
                             if (action == 'ban') {
-                              await FirebaseFirestore.instance
-                                  .collection('users')
-                                  .doc(uid)
-                                  .set({
-                                'banli': !isBanned,
-                              }, SetOptions(merge: true));
+                              if (isBanned) {
+                                await AuthServisi().kullaniciBaniniKaldir(
+                                  uid: uid,
+                                  email: email,
+                                  username: (data['username'] ?? '').toString(),
+                                );
+                              } else {
+                                await AuthServisi().kullaniciyiKaliciBanla(
+                                  uid: uid,
+                                  email: email,
+                                  username: (data['username'] ?? '').toString(),
+                                  sebep: 'Sistem Yöneticisi tarafından yasaklandı',
+                                );
+                              }
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(
                                       isBanned
                                           ? '$adSoyad kullanıcısının engeli kaldırıldı.'
-                                          : '$adSoyad kullanıcısı engellendi / banlandı.',
+                                          : '$adSoyad kullanıcısı ve e-postası kalıcı olarak banlandı! Yeniden kayıt olamaz.',
                                     ),
                                     backgroundColor: Colors.white,
                                   ),
@@ -1233,9 +1273,9 @@ class _SistemYonetimEkraniState extends State<SistemYonetimEkrani>
   }
 
   // ---------------------------------------------------------------------------
-  // 4. ŞİKAYETLER VE İHBARLAR MASASI (Apple Guideline 1.2 Masası - 0 Overflow)
+  // 4. İLAN ŞİKAYETLERİ MASASI (0 Overflow Garantili)
   // ---------------------------------------------------------------------------
-  Widget _buildSikayetlerSekmesi() {
+  Widget _buildSikayetlerSekmesi({bool sadeceIlanlar = false}) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: FirebaseFirestore.instance.collection('users').snapshots(),
       builder: (context, userSnap) {
@@ -1273,7 +1313,15 @@ class _SistemYonetimEkraniState extends State<SistemYonetimEkrani>
               }
             }
 
-            final tumSikayetler = sikayetlerMap.values.toList();
+            var tumSikayetler = sikayetlerMap.values.toList();
+
+            if (sadeceIlanlar) {
+              tumSikayetler = tumSikayetler.where((item) {
+                final tur = (item['tur'] ?? '').toString();
+                return tur != 'MESAJ_IHBAR' && tur != 'KUFURLU_ICERIK';
+              }).toList();
+            }
+
             tumSikayetler.sort((a, b) {
               final tA = (a['tarihMs'] as num?)?.toInt() ?? 0;
               final tB = (b['tarihMs'] as num?)?.toInt() ?? 0;
@@ -1328,7 +1376,12 @@ class _SistemYonetimEkraniState extends State<SistemYonetimEkrani>
             final aciklama =
                 (data['aciklama'] ?? data['orijinalMetin'] ?? '').toString();
             final durum = (data['durum'] ?? 'incelenecek').toString();
-            final cozulduMu = durum == 'cozuldu';
+            final id = (data['id'] ??
+                    '${data['ilanId']}_${data['sikayetEdenUid']}')
+                .toString();
+            final cozulduMu = (_cozulenSikayetIdleri.contains(id) ||
+                    durum == 'cozuldu') &&
+                !_yenidenAcilanSikayetIdleri.contains(id);
 
             return Container(
               margin: const EdgeInsets.only(bottom: 10),
@@ -1414,6 +1467,28 @@ class _SistemYonetimEkraniState extends State<SistemYonetimEkrani>
                     runSpacing: 6,
                     alignment: WrapAlignment.end,
                     children: [
+                      // 1. İlanı İncele Butonu
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        icon: const Icon(Icons.visibility_outlined, size: 14),
+                        label: const Text(
+                          'İlanı İncele',
+                          style: TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.w900),
+                        ),
+                        onPressed: () => _ilanDetayModalGoster(
+                          context: context,
+                          ilanId: ilanId,
+                          saticiUid: sikayetEdilenUid,
+                          sikayetData: data,
+                        ),
+                      ),
                       if (ilanId.isNotEmpty && !cozulduMu)
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
@@ -1441,12 +1516,14 @@ class _SistemYonetimEkraniState extends State<SistemYonetimEkrani>
                             }
                           },
                         ),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor:
-                              cozulduMu ? Colors.white12 : Colors.white,
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
                           foregroundColor:
-                              cozulduMu ? Colors.white : Colors.black,
+                              cozulduMu ? Colors.white60 : Colors.white,
+                          side: BorderSide(
+                              color: cozulduMu
+                                  ? Colors.white24
+                                  : Colors.white70),
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 4),
                           visualDensity: VisualDensity.compact,
@@ -1475,20 +1552,941 @@ class _SistemYonetimEkraniState extends State<SistemYonetimEkrani>
 );
 }
 
+  // ---------------------------------------------------------------------------
+  // 5. İHBAR EDİLEN MESAJLAR EKRANI (Mesaj & Küfür Moderasyon Masası)
+  // ---------------------------------------------------------------------------
+  Widget _buildMesajIhbarlariSekmesi() {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('users').snapshots(),
+      builder: (context, userSnap) {
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: FirebaseFirestore.instance
+              .collection('admin_bildirimler')
+              .snapshots()
+              .handleError((_) => null),
+          builder: (context, adminSnap) {
+            final Map<String, Map<String, dynamic>> mesajlarMap = {};
+
+            // 1. users tablosundan gelen şikayetler
+            final userDocs = userSnap.data?.docs ?? [];
+            for (final uDoc in userDocs) {
+              final uData = uDoc.data();
+              final raw = uData['gonderilenSikayetler'] as List? ?? [];
+              for (final item in raw) {
+                if (item is Map) {
+                  final map = Map<String, dynamic>.from(item);
+                  final tur = (map['tur'] ?? '').toString();
+                  final kaynak = (map['kaynak'] ?? '').toString();
+                  if (tur == 'MESAJ_IHBAR' ||
+                      tur == 'KUFURLU_ICERIK' ||
+                      kaynak.contains('Mesaj')) {
+                    final id = (map['id'] ??
+                            'msg_${map['kullaniciUid']}_${map['tarihMs']}')
+                        .toString();
+                    map['kaynakKullaniciDocId'] = uDoc.id;
+                    mesajlarMap[id] = map;
+                  }
+                }
+              }
+            }
+
+            // 2. admin_bildirimler tablosundan gelen mesaj ihbarları
+            final adminDocs = adminSnap.data?.docs ?? [];
+            for (final aDoc in adminDocs) {
+              final aData = Map<String, dynamic>.from(aDoc.data());
+              final tur = (aData['tur'] ?? '').toString();
+              final kaynak = (aData['kaynak'] ?? '').toString();
+              if (tur == 'MESAJ_IHBAR' ||
+                  tur == 'KUFURLU_ICERIK' ||
+                  kaynak.contains('Mesaj')) {
+                final id = aDoc.id;
+                aData['adminDocId'] = aDoc.id;
+                if (!mesajlarMap.containsKey(id)) {
+                  mesajlarMap[id] = aData;
+                }
+              }
+            }
+
+            final tumMesajlar = mesajlarMap.values.toList();
+            tumMesajlar.sort((a, b) {
+              final tA = (a['tarihMs'] as num?)?.toInt() ?? 0;
+              final tB = (b['tarihMs'] as num?)?.toInt() ?? 0;
+              return tB.compareTo(tA);
+            });
+
+            if (tumMesajlar.isEmpty) {
+              return Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.chat_bubble_outline_rounded,
+                      size: 44,
+                      color: Colors.white.withValues(alpha: 0.5),
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'İhbar Edilen Mesaj Yok',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                          color: Colors.white),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Sohbetlerde ihbar edilmiş uygunsuz mesaj bulunmuyor.',
+                      style: TextStyle(color: Colors.white54, fontSize: 11),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            return ListView.builder(
+              padding: const EdgeInsets.all(12),
+              itemCount: tumMesajlar.length,
+              itemBuilder: (context, index) {
+                final data = tumMesajlar[index];
+                final id = (data['id'] ??
+                        data['adminDocId'] ??
+                        'msg_$index')
+                    .toString();
+                final gonderenAd = (data['kullaniciAd'] ??
+                        data['gonderenAd'] ??
+                        'Kullanıcı')
+                    .toString();
+                final gonderenUid = (data['kullaniciUid'] ??
+                        data['gonderenUid'] ??
+                        '')
+                    .toString();
+                final sikayetEdenAd = (data['sikayetEdenAd'] ??
+                        'Sistem Filtresi / Kullanıcı')
+                    .toString();
+                final mesajMetni = (data['orijinalMetin'] ??
+                        data['mesajMetni'] ??
+                        data['mesaj'] ??
+                        data['sansurluMetin'] ??
+                        '')
+                    .toString();
+                final sebep = (data['sebep'] ??
+                        data['kaynak'] ??
+                        'Uygunsuz Mesaj / Küfür')
+                    .toString();
+                final aciklama = (data['aciklama'] ?? '').toString();
+                final durum = (data['durum'] ?? 'incelenecek').toString();
+
+                final cozulduMu = (_cozulenSikayetIdleri.contains(id) ||
+                        durum == 'cozuldu') &&
+                    !_yenidenAcilanSikayetIdleri.contains(id);
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F0F0F),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: cozulduMu ? Colors.white24 : Colors.white70,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Durum Rozetleri
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: cozulduMu
+                                  ? Colors.white10
+                                  : Colors.white.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color:
+                                    cozulduMu ? Colors.white30 : Colors.white,
+                              ),
+                            ),
+                            child: Text(
+                              cozulduMu ? 'ÇÖZÜLDÜ' : 'İNCELEME BEKLİYOR',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w900,
+                                color:
+                                    cozulduMu ? Colors.white60 : Colors.white,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            sebep,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+
+                      // İhbar Edilen Mesaj Metni Kutusu
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF181818),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.white12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'İHBAR EDİLEN MESAJ İÇERİĞİ:',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.white54,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '"$mesajMetni"',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: Colors.white,
+                                fontStyle: FontStyle.italic,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+
+                      Text(
+                        'Gönderen: $gonderenAd • UID: $gonderenUid',
+                        style: const TextStyle(
+                            fontSize: 10.5, color: Colors.white70),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        'İhbar Eden: $sikayetEdenAd ${aciklama.isNotEmpty ? '• Not: "$aciklama"' : ''}',
+                        style: const TextStyle(
+                            fontSize: 10, color: Colors.white38),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Aksiyonlar
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.end,
+                        children: [
+                          // Göndereni Kalıcı Banla
+                          if (gonderenUid.isNotEmpty)
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: const BorderSide(color: Colors.white54),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 4),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              icon: const Icon(Icons.block_rounded, size: 14),
+                              label: const Text(
+                                'Kullanıcıyı Kalıcı Banla',
+                                style: TextStyle(
+                                    fontSize: 11, fontWeight: FontWeight.w800),
+                              ),
+                              onPressed: () => _kullaniciyiKaliciBanlaDialog(
+                                context: context,
+                                uid: gonderenUid,
+                                adSoyad: gonderenAd,
+                                sebep: 'Uygunsuz mesaj ihbarı: $mesajMetni',
+                              ),
+                            ),
+
+                          // Çözüldü / Yeniden Aç
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor:
+                                  cozulduMu ? Colors.white12 : Colors.white,
+                              foregroundColor:
+                                  cozulduMu ? Colors.white : Colors.black,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            onPressed: () async {
+                              final yeniDurum =
+                                  cozulduMu ? 'incelenecek' : 'cozuldu';
+                              await _sikayetiDurumGuncelle(data, yeniDurum);
+                            },
+                            child: Text(
+                              cozulduMu
+                                  ? 'Yeniden Aç'
+                                  : 'Çözüldü Olarak İşaretle',
+                              style: const TextStyle(
+                                  fontSize: 11, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // İLANI DETAYLI İNCELEME MODALI (Apple Guideline 1.2 Tam Görünüm)
+  // ---------------------------------------------------------------------------
+  Future<void> _ilanDetayModalGoster({
+    required BuildContext context,
+    required String ilanId,
+    required String saticiUid,
+    required Map<String, dynamic> sikayetData,
+  }) async {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+          future: saticiUid.isNotEmpty
+              ? FirebaseFirestore.instance
+                  .collection('users')
+                  .doc(saticiUid)
+                  .get()
+              : null,
+          builder: (context, userSnap) {
+            Map<String, dynamic>? ilanData;
+            Map<String, dynamic>? saticiData;
+
+            if (userSnap.hasData && userSnap.data!.exists) {
+              saticiData = userSnap.data!.data();
+              final ilanlar = saticiData?['pazarIlanlari'] as List? ?? [];
+              for (final it in ilanlar) {
+                if (it is Map &&
+                    (it['id'] == ilanId ||
+                        it['id'] == sikayetData['ilanId'])) {
+                  ilanData = Map<String, dynamic>.from(it);
+                  break;
+                }
+              }
+            }
+
+            final baslik = (ilanData?['baslik'] ??
+                    sikayetData['ilanBaslik'] ??
+                    'İlan')
+                .toString();
+            final aciklama = (ilanData?['aciklama'] ??
+                    'Bu ilan için ek açıklama bulunamadı.')
+                .toString();
+            final ucretTutari = ilanData?['ucretTutari']?.toString() ??
+                ilanData?['kapasiteVeyaUcret']?.toString() ??
+                'Belirtilmedi';
+            final ucretTipi = (ilanData?['ucretTipi'] ?? '').toString();
+            final sehir = (ilanData?['sehir'] ?? '').toString();
+            final ilce = (ilanData?['ilce'] ?? '').toString();
+            final kategori = (ilanData?['ilanKategorisi'] ??
+                    ilanData?['brans'] ??
+                    'Genel')
+                .toString();
+            final fotolar = List<String>.from(ilanData?['fotolar'] ?? []);
+
+            final saticiAd = (saticiData?['adSoyad'] ??
+                    saticiData?['username'] ??
+                    'Bilinmeyen Satıcı')
+                .toString();
+            final saticiEmail =
+                (saticiData?['email'] ?? 'E-posta yok').toString();
+            final saticiTel = (ilanData?['telefon'] ??
+                    saticiData?['telefon'] ??
+                    'Telefon belirtilmedi')
+                .toString();
+            final isBanned = saticiData?['banli'] == true;
+
+            final sikayetEdenAd =
+                (sikayetData['sikayetEdenAd'] ?? 'Bir Kullanıcı').toString();
+            final sikayetSebep =
+                (sikayetData['sebep'] ?? 'Uygunsuz İçerik').toString();
+            final sikayetNot = (sikayetData['aciklama'] ?? '').toString();
+            final id = (sikayetData['id'] ??
+                    '${sikayetData['ilanId']}_${sikayetData['sikayetEdenUid']}')
+                .toString();
+            final cozulduMu = (_cozulenSikayetIdleri.contains(id) ||
+                    sikayetData['durum'] == 'cozuldu') &&
+                !_yenidenAcilanSikayetIdleri.contains(id);
+
+            return Container(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(ctx).height * 0.9,
+              ),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              decoration: const BoxDecoration(
+                color: Color(0xFF0F0F0F),
+                borderRadius:
+                    BorderRadius.vertical(top: Radius.circular(20)),
+                border:
+                    Border(top: BorderSide(color: Colors.white24, width: 1.5)),
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: Colors.white24,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        const Icon(Icons.gavel_rounded,
+                            color: Colors.white, size: 20),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'İLAN DETAYLI MODERASYON MASASI',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                              letterSpacing: 0.6,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded,
+                              color: Colors.white70),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                    const Divider(color: Colors.white12, height: 16),
+
+                    // Galeri / Fotoğraflar
+                    if (fotolar.isNotEmpty) ...[
+                      SizedBox(
+                        height: 180,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: fotolar.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(width: 8),
+                          itemBuilder: (context, idx) {
+                            return ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.network(
+                                fotolar[idx],
+                                width: 220,
+                                height: 180,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Container(
+                                  width: 140,
+                                  color: Colors.white10,
+                                  child: const Icon(Icons.broken_image,
+                                      color: Colors.white38),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+
+                    Text(
+                      baslik,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: Colors.white12,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: Colors.white24),
+                          ),
+                          child: Text(
+                            '$ucretTutari TL ${ucretTipi.isNotEmpty ? '• $ucretTipi' : ''}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        if (sehir.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              '$sehir ${ilce.isNotEmpty ? '/ $ilce' : ''}',
+                              style: const TextStyle(
+                                  fontSize: 11, color: Colors.white70),
+                            ),
+                          ),
+                        if (kategori.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              kategori,
+                              style: const TextStyle(
+                                  fontSize: 11, color: Colors.white70),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
+                    // İlan Açıklaması
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF161616),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'İLAN AÇIKLAMASI:',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white54,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            aciklama,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: Colors.white,
+                              height: 1.45,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // İlan Sahibi Bilgisi
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF161616),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'İLAN SAHİBİ (SATICI)',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.white54,
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 1.5),
+                                decoration: BoxDecoration(
+                                  color: isBanned
+                                      ? Colors.white24
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  isBanned ? 'BANLI HESAP' : 'AKTİF HESAP',
+                                  style: TextStyle(
+                                    fontSize: 8.5,
+                                    fontWeight: FontWeight.w900,
+                                    color:
+                                        isBanned ? Colors.white : Colors.black,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            saticiAd,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'E-posta: $saticiEmail',
+                            style: const TextStyle(
+                                fontSize: 11, color: Colors.white70),
+                          ),
+                          Text(
+                            'Telefon: $saticiTel',
+                            style: const TextStyle(
+                                fontSize: 11, color: Colors.white70),
+                          ),
+                          Text(
+                            'UID: $saticiUid',
+                            style: const TextStyle(
+                                fontSize: 9.5, color: Colors.white38),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Şikayet Detayı
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1F1212),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                            color: Colors.redAccent.withValues(alpha: 0.3)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.report_problem_rounded,
+                                  color: Colors.redAccent, size: 16),
+                              const SizedBox(width: 6),
+                              Text(
+                                'ŞİKAYET: $sikayetSebep',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.redAccent,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (sikayetNot.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              'Bildiren Notu: "$sikayetNot"',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontStyle: FontStyle.italic,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 4),
+                          Text(
+                            'Bildiren Kullanıcı: $sikayetEdenAd',
+                            style: const TextStyle(
+                                fontSize: 10, color: Colors.white54),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Yönetici Aksiyon Butonları
+                    Row(
+                      children: [
+                        // İlanı Sil
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: const BorderSide(color: Colors.white54),
+                              padding:
+                                  const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                            icon: const Icon(Icons.delete_outline, size: 16),
+                            label: const Text('İlanı Sil',
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800)),
+                            onPressed: () async {
+                              await _kullaniciIlaniSil(saticiUid, ilanId);
+                              await _sikayetiDurumGuncelle(
+                                  sikayetData, 'cozuldu');
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                        'İlan tamamen kaldırıldı ve şikayet çözüldü yapıldı.'),
+                                    backgroundColor: Colors.white,
+                                  ),
+                                );
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        // Kalıcı Banla
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: Colors.black,
+                              padding:
+                                  const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                            icon: Icon(
+                                isBanned ? Icons.lock_open : Icons.block,
+                                size: 16),
+                            label: Text(
+                              isBanned ? 'Banı Kaldır' : 'Kalıcı Banla',
+                              style: const TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.w900),
+                            ),
+                            onPressed: () async {
+                              if (isBanned) {
+                                await AuthServisi().kullaniciBaniniKaldir(
+                                  uid: saticiUid,
+                                  email: saticiEmail,
+                                  username:
+                                      saticiData?['username']?.toString(),
+                                );
+                              } else {
+                                await AuthServisi().kullaniciyiKaliciBanla(
+                                  uid: saticiUid,
+                                  email: saticiEmail,
+                                  username:
+                                      (saticiData?['username'] ?? '').toString(),
+                                  sebep: 'İlan şikayeti: $sikayetSebep',
+                                );
+                              }
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      isBanned
+                                          ? 'Kullanıcının banı kaldırıldı.'
+                                          : 'Kullanıcı ve e-postası kalıcı olarak banlandı! Yeniden kayıt olamaz.',
+                                    ),
+                                    backgroundColor: Colors.white,
+                                  ),
+                                );
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+
+                    // Çözüldü / Yeniden Aç Butonu
+                    SizedBox(
+                      width: double.infinity,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white70,
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                        ),
+                        icon: Icon(
+                            cozulduMu
+                                ? Icons.replay
+                                : Icons.check_circle_outline,
+                            size: 16),
+                        label: Text(
+                          cozulduMu
+                              ? 'Şikayeti Yeniden Aç (İnceleme Bekliyor Yap)'
+                              : 'Şikayeti Çözüldü Olarak İşaretle',
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.w700),
+                        ),
+                        onPressed: () async {
+                          final yeniDurum =
+                              cozulduMu ? 'incelenecek' : 'cozuldu';
+                          await _sikayetiDurumGuncelle(
+                              sikayetData, yeniDurum);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // KULLANICIYI KALICI BANLAMA DİYALOĞU
+  // ---------------------------------------------------------------------------
+  Future<void> _kullaniciyiKaliciBanlaDialog({
+    required BuildContext context,
+    required String uid,
+    required String adSoyad,
+    required String sebep,
+  }) async {
+    final onay = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        backgroundColor: const Color(0xFF161616),
+        title: const Text(
+          'Kullanıcıyı Kalıcı Banla',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900),
+        ),
+        content: Text(
+          '$adSoyad adlı kullanıcıyı kalıcı olarak banlamak istediğinizden emin misiniz?\n\n'
+          'Bu kullanıcı aynı hesapla veya aynı e-posta adresiyle bir daha sisteme GİRİŞ YAPAMAZ ve YENİDEN KAYIT OLAMAZ.',
+          style: const TextStyle(color: Colors.white70, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, false),
+            child: const Text('İptal', style: TextStyle(color: Colors.white60)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: Colors.black,
+            ),
+            onPressed: () => Navigator.pop(dCtx, true),
+            child: const Text('Evet, Kalıcı Banla',
+                style: TextStyle(fontWeight: FontWeight.w900)),
+          ),
+        ],
+      ),
+    );
+
+    if (onay == true) {
+      try {
+        final uDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(uid)
+            .get();
+        final uData = uDoc.data() ?? {};
+        final email = (uData['email'] ?? '').toString();
+        final username = (uData['username'] ?? '').toString();
+
+        await AuthServisi().kullaniciyiKaliciBanla(
+          uid: uid,
+          email: email,
+          username: username,
+          sebep: sebep,
+        );
+
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                  '$adSoyad kullanıcısı ve e-postası kalıcı olarak engellendi!'),
+              backgroundColor: Colors.white,
+            ),
+          );
+        }
+      } catch (e) {
+        debugPrint('Banlama hatası: $e');
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // ŞİKAYET ÇÖZÜLDÜ / YENİDEN AÇ (GARANTİLİ VE KALICI SENKRONİZASYON)
+  // ---------------------------------------------------------------------------
   Future<void> _sikayetiDurumGuncelle(
       Map<String, dynamic> data, String yeniDurum) async {
-    try {
-      final adminDocId = data['adminDocId'] as String?;
-      if (adminDocId != null && adminDocId.isNotEmpty) {
+    final id = (data['id'] ?? '${data['ilanId']}_${data['sikayetEdenUid']}')
+        .toString();
+    final cozuldu = yeniDurum == 'cozuldu';
+
+    setState(() {
+      if (cozuldu) {
+        _cozulenSikayetIdleri.add(id);
+        _yenidenAcilanSikayetIdleri.remove(id);
+      } else {
+        _cozulenSikayetIdleri.remove(id);
+        _yenidenAcilanSikayetIdleri.add(id);
+      }
+    });
+
+    // 1. Admin kullanıcısının kendi dokümanına kalıcı yaz (Kural hatası verme ihtimali %0)
+    final curUser = FirebaseAuth.instance.currentUser;
+    if (curUser != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(curUser.uid)
+            .set({
+          'cozulenSikayetIdleri': cozuldu
+              ? FieldValue.arrayUnion([id])
+              : FieldValue.arrayRemove([id]),
+        }, SetOptions(merge: true));
+      } catch (e) {
+        debugPrint('Admin dokümanı güncelleme hatası: $e');
+      }
+    }
+
+    // 2. admin_bildirimler koleksiyonundaki dokümanı güncelle
+    final adminDocId = data['adminDocId'] as String?;
+    if (adminDocId != null && adminDocId.isNotEmpty) {
+      try {
         await FirebaseFirestore.instance
             .collection('admin_bildirimler')
             .doc(adminDocId)
             .update({'durum': yeniDurum});
+      } catch (e) {
+        debugPrint('admin_bildirimler güncelleme: $e');
       }
+    }
 
-      final kaynakKullaniciDocId = data['kaynakKullaniciDocId'] as String?;
-      final sikayetId = data['id'] as String?;
-      if (kaynakKullaniciDocId != null && kaynakKullaniciDocId.isNotEmpty) {
+    // 3. Kaynak kullanıcının dokümanını da güncellemeye çalış
+    final kaynakKullaniciDocId = data['kaynakKullaniciDocId'] as String?;
+    final sikayetId = data['id'] as String?;
+    if (kaynakKullaniciDocId != null && kaynakKullaniciDocId.isNotEmpty) {
+      try {
         final uRef = FirebaseFirestore.instance
             .collection('users')
             .doc(kaynakKullaniciDocId);
@@ -1507,25 +2505,48 @@ class _SistemYonetimEkraniState extends State<SistemYonetimEkrani>
                 .set({'gonderilenSikayetler': list}, SetOptions(merge: true));
           }
         }
-      }
-    } catch (e) {
-      debugPrint('Şikayet durum güncelleme hatası: $e');
+      } catch (_) {}
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // İLANI VERİTABANINDAN TAMAMEN KALDIR
+  // ---------------------------------------------------------------------------
   Future<void> _kullaniciIlaniSil(String hedefUid, String ilanId) async {
     try {
-      final userRef =
-          FirebaseFirestore.instance.collection('users').doc(hedefUid);
-      final doc = await userRef.get();
-      if (!doc.exists) return;
-      final data = doc.data() ?? {};
-      final mevcutList = List<Map<String, dynamic>>.from(
-        (data['pazarIlanlari'] as List? ?? [])
-            .map((e) => Map<String, dynamic>.from(e as Map)),
-      );
-      mevcutList.removeWhere((item) => item['id'] == ilanId);
-      await userRef.set({'pazarIlanlari': mevcutList}, SetOptions(merge: true));
+      if (hedefUid.isNotEmpty) {
+        final userRef =
+            FirebaseFirestore.instance.collection('users').doc(hedefUid);
+        final doc = await userRef.get();
+        if (doc.exists) {
+          final data = doc.data() ?? {};
+          final mevcutList = List<Map<String, dynamic>>.from(
+            (data['pazarIlanlari'] as List? ?? [])
+                .map((e) => Map<String, dynamic>.from(e as Map)),
+          );
+          mevcutList.removeWhere((item) => item['id'] == ilanId);
+          await userRef
+              .set({'pazarIlanlari': mevcutList}, SetOptions(merge: true));
+        }
+      } else {
+        // Hedef UID yoksa tüm kullanıcılarda ara ve sil
+        final allUsers =
+            await FirebaseFirestore.instance.collection('users').get();
+        for (final uDoc in allUsers.docs) {
+          final data = uDoc.data();
+          final list = List<Map<String, dynamic>>.from(
+            (data['pazarIlanlari'] as List? ?? [])
+                .map((e) => Map<String, dynamic>.from(e as Map)),
+          );
+          final initialLen = list.length;
+          list.removeWhere((it) => it['id'] == ilanId);
+          if (list.length != initialLen) {
+            await uDoc.reference
+                .set({'pazarIlanlari': list}, SetOptions(merge: true));
+            break;
+          }
+        }
+      }
     } catch (e) {
       debugPrint('İlan silme hatası: $e');
     }

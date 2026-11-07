@@ -136,5 +136,11 @@ service cloud.firestore {
     match /cad_islemleri/{cadId} {
       allow read, write: if isAuthenticated();
     }
+
+    // 9. KALICI YASAKLI KULLANICILAR & E-POSTALAR (BAN SİSTEMİ)
+    match /yasakli_kullanicilar/{docId} {
+      allow read: if true;
+      allow write: if isAuthenticated();
+    }
   }
 }

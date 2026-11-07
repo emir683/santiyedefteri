@@ -1416,6 +1416,52 @@ class FirestoreServisi {
     }
   }
 
+  /// Apple Guideline 1.2 uyumlu: Uygunsuz veya kural dışı sohbet mesajını ihbar eder
+  Future<void> mesajiSikayetEt({
+    required String anlasmaId,
+    required String mesajMetni,
+    required String gonderenUid,
+    required String gonderenAd,
+    required String sikayetEdenUid,
+    required String sikayetEdenAd,
+    required String sebep,
+    String aciklama = '',
+  }) async {
+    final ihbarData = {
+      'id': 'ihbar_msg_${DateTime.now().millisecondsSinceEpoch}',
+      'tur': 'MESAJ_IHBAR',
+      'anlasmaId': anlasmaId,
+      'orijinalMetin': mesajMetni,
+      'kullaniciUid': gonderenUid,
+      'kullaniciAd': gonderenAd,
+      'sikayetEdenUid': sikayetEdenUid,
+      'sikayetEdenAd': sikayetEdenAd,
+      'sebep': sebep,
+      'aciklama': aciklama,
+      'tarihMs': DateTime.now().millisecondsSinceEpoch,
+      'durum': 'incelenecek',
+    };
+
+    // 1. Şikayet edenin kullanıcısına garantili yaz
+    try {
+      await _kullaniciRef.set({
+        'gonderilenSikayetler': FieldValue.arrayUnion([ihbarData]),
+      }, SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('Kullanıcı dokümanına mesaj ihbar yazma uyarısı: $e');
+    }
+
+    // 2. Global admin_bildirimler koleksiyonuna ekle
+    try {
+      await _db.collection('admin_bildirimler').add({
+        ...ihbarData,
+        'tarih': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      debugPrint('admin_bildirimler mesaj ihbar uyarısı: $e');
+    }
+  }
+
   /// Apple Guideline 1.2 uyumlu: Kötü niyetli veya tacizkar kullanıcıyı engeller
   Future<void> kullaniciyiEngelle(String hedefUid) async {
     try {

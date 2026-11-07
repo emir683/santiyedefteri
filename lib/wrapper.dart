@@ -7,6 +7,7 @@ import 'package:santiyeyonetim2/firestore_servisi.dart';
 import 'package:santiyeyonetim2/profil_tamamlama_ekrani.dart';
 import 'package:santiyeyonetim2/team_gate.dart';
 import 'package:santiyeyonetim2/widgets/acilis_animasyon_ekrani.dart';
+import 'package:santiyeyonetim2/yasakli_kullanici_ekrani.dart';
 
 class Wrapper extends StatefulWidget {
   const Wrapper({super.key, required this.userId});
@@ -70,6 +71,14 @@ class _WrapperState extends State<Wrapper> {
         }
 
         final userData = currentSnap.data() as Map<String, dynamic>;
+
+        // Kullanıcı sistem yöneticisi tarafından banlanmışsa erişimi derhal kes
+        if (userData['banli'] == true) {
+          return YasakliKullaniciEkrani(
+            sebep: userData['banSebebi'] as String?,
+          );
+        }
+
         final String? username = userData['username'];
 
         if (username == null || username.isEmpty) {

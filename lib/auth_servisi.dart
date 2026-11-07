@@ -117,6 +117,18 @@ class AuthServisi {
         email: email,
         password: password,
       );
+      if (result.user != null) {
+        final banli = await isUserBanned(
+          uid: result.user!.uid,
+          email: result.user!.email,
+        );
+        if (banli) {
+          await _auth.signOut();
+          throw Exception(
+            "Bu hesap veya e-posta adresi sistem kurallarını ihlal ettiği gerekçesiyle kalıcı olarak yasaklanmıştır.",
+          );
+        }
+      }
       FcmServisi().kullaniciBagla().catchError((_) {});
       return _userFromFirebaseUser(result.user);
     } catch (e) {
@@ -132,6 +144,13 @@ class AuthServisi {
     String username, {
     Map<String, dynamic>? sahaProfili,
   }) async {
+    // 0. Kalıcı yasaklı e-posta / kullanıcı adı kontrolü (Banlı hesap yeniden açılamaz)
+    if (await isUserBanned(email: email, username: username)) {
+      throw Exception(
+        "Bu e-posta adresi veya kullanıcı adı sistem kurallarını ihlal ettiği gerekçesiyle kalıcı olarak yasaklanmıştır. Yeni hesap açılamaz.",
+      );
+    }
+
     final usernameQuery =
         await _firestore
             .collection('users')
@@ -195,6 +214,18 @@ class AuthServisi {
       final User? user = userCredential.user;
 
       if (user != null) {
+        // Kalıcı ban kontrolü
+        final banli = await isUserBanned(uid: user.uid, email: user.email);
+        if (banli) {
+          try {
+            await _googleSignIn.signOut();
+          } catch (_) {}
+          await _auth.signOut();
+          throw Exception(
+            "Bu Google hesabı sistem kurallarını ihlal ettiği gerekçesiyle kalıcı olarak yasaklanmıştır.",
+          );
+        }
+
         final userDoc =
             await _firestore.collection('users').doc(user.uid).get();
         if (!userDoc.exists) {
@@ -251,6 +282,15 @@ class AuthServisi {
       final User? user = userCredential.user;
 
       if (user != null) {
+        // Kalıcı ban kontrolü
+        final banli = await isUserBanned(uid: user.uid, email: user.email);
+        if (banli) {
+          await _auth.signOut();
+          throw Exception(
+            "Bu Apple hesabı sistem kurallarını ihlal ettiği gerekçesiyle kalıcı olarak yasaklanmıştır.",
+          );
+        }
+
         // Apple'dan gelen isim bilgisini yakala (user.displayName veya additionalUserInfo veya credential)
         String resolvedName = (user.displayName ?? '').trim();
         if (resolvedName.isEmpty &&
@@ -660,5 +700,134 @@ class AuthServisi {
       await restoreBackupIfNeeded();
       rethrow;
     }
+  }
+
+  /// Bir kullanıcının yasaklı/banlı olup olmadığını kontrol eder
+  Future<bool> isUserBanned({
+    String? uid,
+    String? email,
+    String? username,
+  }) async {
+    try {
+      if (uid != null && uid.isNotEmpty) {
+        final uDoc = await _firestore.collection('users').doc(uid).get();
+        if (uDoc.exists && uDoc.data()?['banli'] == true) return true;
+        final banUidDoc = await _firestore
+            .collection('yasakli_kullanicilar')
+            .doc('uid_$uid')
+            .get();
+        if (banUidDoc.exists) return true;
+      }
+      if (email != null && email.isNotEmpty) {
+        final cleanMail = email.trim().toLowerCase();
+        final banMailDoc = await _firestore
+            .collection('yasakli_kullanicilar')
+            .doc('email_$cleanMail')
+            .get();
+        if (banMailDoc.exists) return true;
+      }
+      if (username != null && username.isNotEmpty) {
+        final cleanUser = username.trim().toLowerCase();
+        final banUserDoc = await _firestore
+            .collection('yasakli_kullanicilar')
+            .doc('user_$cleanUser')
+            .get();
+        if (banUserDoc.exists) return true;
+      }
+    } catch (e) {
+      debugPrint('isUserBanned kontrol hatası: $e');
+    }
+    return false;
+  }
+
+  /// Kullanıcıyı ve e-posta adresini kalıcı olarak banlar/yasaklar.
+  /// Aynı e-posta veya kullanıcı adı ile bir daha ASLA hesap açılamaz.
+  Future<void> kullaniciyiKaliciBanla({
+    required String uid,
+    required String email,
+    required String username,
+    String? sebep,
+  }) async {
+    final now = FieldValue.serverTimestamp();
+    final cleanMail = email.trim().toLowerCase();
+    final cleanUser = username.trim().toLowerCase();
+
+    final batch = _firestore.batch();
+
+    // 1. users tablosunda işaretle
+    final userRef = _firestore.collection('users').doc(uid);
+    batch.set(userRef, {
+      'banli': true,
+      'banSebebi': sebep ?? 'Topluluk kuralları ihlali',
+      'banTarihi': now,
+    }, SetOptions(merge: true));
+
+    // 2. yasakli_kullanicilar UID kaydı
+    final uidRef = _firestore.collection('yasakli_kullanicilar').doc('uid_$uid');
+    batch.set(uidRef, {
+      'uid': uid,
+      'email': cleanMail,
+      'username': cleanUser,
+      'banSebebi': sebep ?? 'Topluluk kuralları ihlali',
+      'banTarihi': now,
+    });
+
+    // 3. yasakli_kullanicilar EMAIL kaydı (Aynı e-posta ile ASLA yeni hesap açılamaz)
+    if (cleanMail.isNotEmpty && cleanMail.contains('@')) {
+      final emailRef =
+          _firestore.collection('yasakli_kullanicilar').doc('email_$cleanMail');
+      batch.set(emailRef, {
+        'uid': uid,
+        'email': cleanMail,
+        'username': cleanUser,
+        'banSebebi': sebep ?? 'Topluluk kuralları ihlali',
+        'banTarihi': now,
+      });
+    }
+
+    // 4. yasakli_kullanicilar USERNAME kaydı (Aynı kullanıcı adı ile açılamaz)
+    if (cleanUser.isNotEmpty) {
+      final userTagRef =
+          _firestore.collection('yasakli_kullanicilar').doc('user_$cleanUser');
+      batch.set(userTagRef, {
+        'uid': uid,
+        'email': cleanMail,
+        'username': cleanUser,
+        'banSebebi': sebep ?? 'Topluluk kuralları ihlali',
+        'banTarihi': now,
+      });
+    }
+
+    await batch.commit();
+  }
+
+  /// Kullanıcının kalıcı banını kaldırır
+  Future<void> kullaniciBaniniKaldir({
+    required String uid,
+    String? email,
+    String? username,
+  }) async {
+    final batch = _firestore.batch();
+    batch.set(
+      _firestore.collection('users').doc(uid),
+      {'banli': false},
+      SetOptions(merge: true),
+    );
+    batch.delete(_firestore.collection('yasakli_kullanicilar').doc('uid_$uid'));
+    if (email != null && email.isNotEmpty) {
+      batch.delete(
+        _firestore
+            .collection('yasakli_kullanicilar')
+            .doc('email_${email.trim().toLowerCase()}'),
+      );
+    }
+    if (username != null && username.isNotEmpty) {
+      batch.delete(
+        _firestore
+            .collection('yasakli_kullanicilar')
+            .doc('user_${username.trim().toLowerCase()}'),
+      );
+    }
+    await batch.commit();
   }
 }
