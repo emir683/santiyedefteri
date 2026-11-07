@@ -1314,16 +1314,21 @@ class _SahaOperasyonMerkeziEkraniState
 
     return Scaffold(
       extendBodyBehindAppBar: true,
+      resizeToAvoidBottomInset: true,
       appBar: FloatingLiquidAppBar(
         title: 'Saha Operasyon Merkezi',
         showHamburger: widget.gomuluMod,
         showPrivacyButton: false,
       ),
-      body: GlassPageSurface(
-        preferSoftLightBackground: true,
-        child: CustomScrollView(
-          physics: const BouncingScrollPhysics(),
-          slivers: [
+      body: GestureDetector(
+        onTap: () => FocusScope.of(context).unfocus(),
+        behavior: HitTestBehavior.translucent,
+        child: GlassPageSurface(
+          preferSoftLightBackground: true,
+          child: CustomScrollView(
+            physics: const BouncingScrollPhysics(),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
             SliverToBoxAdapter(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
@@ -1399,8 +1404,9 @@ class _SahaOperasyonMerkeziEkraniState
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 
   Widget _buildTabItem({
     required BuildContext context,

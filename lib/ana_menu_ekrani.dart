@@ -835,6 +835,8 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
           ),
     ];
 
+    final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+
     return Stack(
       children: [
         Positioned.fill(
@@ -846,14 +848,29 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
           _buildTourButton(context),
           _buildNotificationButton(context),
         ],
-        Align(
-          alignment: Alignment.bottomCenter,
-          child: KeyedSubtree(
-            key: _hizliErisimBarKey,
-            child: FloatingLiquidBottomBar(
-              selectedIndex: _selectedIndex,
-              finansalErisim: finansalErisim,
-              onSelected: (index) => _hizliErisimAc(index, finansalErisim),
+        AnimatedPositioned(
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeInOutCubic,
+          left: 0,
+          right: 0,
+          bottom: isKeyboardOpen ? -140 : 0,
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeInOut,
+            opacity: isKeyboardOpen ? 0.0 : 1.0,
+            child: IgnorePointer(
+              ignoring: isKeyboardOpen,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: KeyedSubtree(
+                  key: _hizliErisimBarKey,
+                  child: FloatingLiquidBottomBar(
+                    selectedIndex: _selectedIndex,
+                    finansalErisim: finansalErisim,
+                    onSelected: (index) => _hizliErisimAc(index, finansalErisim),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -862,22 +879,19 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
           curve: Curves.easeInOutCubic,
           right: 16,
           bottom:
-              (_selectedIndex == 0 &&
-                      MediaQuery.viewInsetsOf(context).bottom == 0)
+              (_selectedIndex == 0 && !isKeyboardOpen)
                   ? 105
                   : -120,
           child: AnimatedOpacity(
             duration: const Duration(milliseconds: 260),
             curve: Curves.easeInOut,
             opacity:
-                (_selectedIndex == 0 &&
-                        MediaQuery.viewInsetsOf(context).bottom == 0)
+                (_selectedIndex == 0 && !isKeyboardOpen)
                     ? 1.0
                     : 0.0,
             child: IgnorePointer(
               ignoring:
-                  _selectedIndex != 0 ||
-                  MediaQuery.viewInsetsOf(context).bottom > 0,
+                  _selectedIndex != 0 || isKeyboardOpen,
               child: _buildAiFloatingButton(context),
             ),
           ),
@@ -2574,6 +2588,7 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
 
         return Scaffold(
           key: _shellScaffoldKey,
+          resizeToAvoidBottomInset: false,
           drawer: _buildBlurryDrawer(
             context,
             authServisi,
