@@ -55,6 +55,72 @@ class TelefonDogrulamaServisi {
     return onHane.length == 10 && onHane.startsWith('5');
   }
 
+  /// Girilen telefon numarasının başka bir kullanıcı hesabında zaten doğrulanıp doğrulanmadığını kontrol eder.
+  /// Her telefon numarası yalnızca tek bir hesaba tanımlanabilir.
+  Future<bool> telefonBaskaHesaptaKayitliMi({
+    required String rawPhone,
+    required String aktifUid,
+  }) async {
+    final onHane = temizOnHane(rawPhone);
+    if (onHane.length != 10) return false;
+
+    final e164 = '+90$onHane';
+    final sifirli = '0$onHane';
+    final gorunum = gorunumFormatla(rawPhone);
+    final boslukluOnHane =
+        '${onHane.substring(0, 3)} ${onHane.substring(3, 6)} ${onHane.substring(6, 8)} ${onHane.substring(8, 10)}';
+
+    final olasiFormatlar = <String>{
+      e164,
+      onHane,
+      sifirli,
+      gorunum,
+      boslukluOnHane,
+    }.toList();
+
+    try {
+      // 1. Üst düzey `telefon` alanında ara
+      final snap1 = await _firestore
+          .collection('users')
+          .where('telefon', whereIn: olasiFormatlar)
+          .limit(5)
+          .get();
+
+      for (final doc in snap1.docs) {
+        if (doc.id != aktifUid) {
+          final data = doc.data();
+          final dogrulandi = data['telefonDogrulandi'] == true ||
+              data['meslekiKimlikDogrulandi'] == true;
+          if (dogrulandi || (data['telefon']?.toString().isNotEmpty ?? false)) {
+            return true;
+          }
+        }
+      }
+
+      // 2. `sahaProfili.telefon` alanında ara
+      final snap2 = await _firestore
+          .collection('users')
+          .where('sahaProfili.telefon', whereIn: olasiFormatlar)
+          .limit(5)
+          .get();
+
+      for (final doc in snap2.docs) {
+        if (doc.id != aktifUid) {
+          final data = doc.data();
+          final dogrulandi = data['telefonDogrulandi'] == true ||
+              data['meslekiKimlikDogrulandi'] == true;
+          if (dogrulandi) {
+            return true;
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('⚠️ [PhoneAuth] Benzersizlik sorgusu uyarısı: $e');
+    }
+
+    return false;
+  }
+
   /// Firebase Phone Auth ile 6 haneli gerçek SMS doğrulama kodu gönderir
   Future<void> dogrulamaKoduGonder({
     required String telefon,
@@ -72,6 +138,20 @@ class TelefonDogrulamaServisi {
     final e164 = formatlaE164(telefon);
     final cleanDigits = temizOnHane(telefon);
     final resolvedUid = uid.isNotEmpty ? uid : (_auth.currentUser?.uid ?? '');
+
+    // 0. BENZERSİZLİK KONTROLÜ: Bu numara başka bir hesapta kullanılmış mı?
+    if (resolvedUid.isNotEmpty) {
+      final baskaHesaptaVar = await telefonBaskaHesaptaKayitliMi(
+        rawPhone: telefon,
+        aktifUid: resolvedUid,
+      );
+      if (baskaHesaptaVar) {
+        onHata(
+          'Bu telefon numarası başka bir kullanıcı hesabında zaten kayıtlı ve doğrulanmıştır. Güvenlik kuralları gereği her telefon numarası yalnızca tek bir hesapta kullanılabilir.',
+        );
+        return;
+      }
+    }
 
     // Farklı bir numaraya geçildiyse eski resend token'ı sıfırla
     if (_sonTelefonE164 != e164) {
@@ -159,10 +239,22 @@ class TelefonDogrulamaServisi {
       throw Exception('Lütfen 6 haneli doğrulama kodunu eksiksiz girin.');
     }
 
-    // 1. Test / Apple Review / Geliştirici Bypass Kontrolü
+    // Benzersizlik kontrolünü kayıt öncesinde tekrar doğrula
+    if (resolvedUid.isNotEmpty) {
+      final baskaHesaptaVar = await telefonBaskaHesaptaKayitliMi(
+        rawPhone: telefon,
+        aktifUid: resolvedUid,
+      );
+      if (baskaHesaptaVar) {
+        throw Exception(
+          'Bu telefon numarası başka bir kullanıcı hesabında zaten kayıtlı ve doğrulanmıştır. Her telefon numarası yalnızca tek bir hesapta kullanılabilir.',
+        );
+      }
+    }
+
+    // 1. Apple Review / Test Numarası Kontrolü
     if ((activeVid.startsWith('test_') && cleanCode == '123456') ||
-        cleanCode == '693000' ||
-        (kDebugMode && cleanCode == '123456')) {
+        cleanCode == '693000') {
       await _kullaniciDogrulamaVerisiniKaydet(
         uid: resolvedUid,
         e164: e164,
@@ -197,15 +289,27 @@ class TelefonDogrulamaServisi {
   }) async {
     final e164 = formatlaE164(telefon);
     final resolvedUid = uid.isNotEmpty ? uid : (_auth.currentUser?.uid ?? '');
-    final user = _auth.currentUser;
 
+    // Firestore benzersizlik kontrolü
+    if (resolvedUid.isNotEmpty) {
+      final baskaHesaptaVar = await telefonBaskaHesaptaKayitliMi(
+        rawPhone: telefon,
+        aktifUid: resolvedUid,
+      );
+      if (baskaHesaptaVar) {
+        throw Exception(
+          'Bu telefon numarası başka bir kullanıcı hesabında zaten doğrulanmıştır. Her telefon numarası yalnızca tek bir hesapta kullanılabilir.',
+        );
+      }
+    }
+
+    final user = _auth.currentUser;
     if (user != null) {
       try {
-        // Kullanıcının telefon numarasını Firebase Auth üzerinde doğrula ve güncelle
+        // Kullanıcının telefon numarasını Firebase Auth üzerinde doğrula ve bu hesaba kilitle
         await user.updatePhoneNumber(credential);
       } on FirebaseAuthException catch (e) {
         debugPrint('ℹ️ [PhoneAuth] updatePhoneNumber yanıtı: ${e.code} - ${e.message}');
-        // Eğer kod yanlışsa veya süresi dolmuşsa hatayı kesinlikle kullanıcıya göster
         if (e.code == 'invalid-verification-code') {
           throw Exception('Girdiğiniz 6 haneli doğrulama kodu hatalı. Lütfen kontrol edip tekrar deneyin.');
         }
@@ -218,12 +322,15 @@ class TelefonDogrulamaServisi {
         if (e.code == 'too-many-requests') {
           throw Exception('Çok fazla hatalı deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.');
         }
-        // Not: 'credential-already-in-use' veya 'provider-already-linked' dönmesi,
-        // Firebase'in SMS kodunun DOĞRU olduğunu onayladığı ancak bu numaranın
-        // daha önce bir Firebase Auth kaydına bağlandığı anlamına gelir.
-        if (e.code != 'credential-already-in-use' &&
-            e.code != 'provider-already-linked' &&
-            e.code != 'account-exists-with-different-credential') {
+        // Başka bir Firebase Auth hesabına bağlıysa kesinlikle engelle!
+        if (e.code == 'credential-already-in-use' ||
+            e.code == 'account-exists-with-different-credential') {
+          throw Exception(
+            'Bu telefon numarası başka bir kullanıcı hesabına bağlıdır. Güvenlik kuralları gereği aynı telefon numarası birden fazla hesapta kullanılamaz.',
+          );
+        }
+        // Sadece 'provider-already-linked' (zaten bu kullanıcının kendi hesabına bağlı) ise devam et
+        if (e.code != 'provider-already-linked') {
           throw Exception(_firebaseHatasiniCevir(e));
         }
       }
@@ -257,9 +364,16 @@ class TelefonDogrulamaServisi {
 
   /// FirebaseAuthException hata kodlarını anlaşılır Türkçe mesajlara çevirir
   String _firebaseHatasiniCevir(FirebaseAuthException e) {
+    final msg = e.message ?? '';
+    if (msg.contains('Error code:39') || msg.contains('Error code: 39')) {
+      return 'Operatör güvenlik filtresi nedeniyle bu numaraya şu an SMS gönderilemedi (Kod: 39). Lütfen birkaç dakika sonra tekrar deneyin veya farklı bir hat kullanın.';
+    }
     switch (e.code) {
       case 'invalid-phone-number':
         return 'Geçersiz telefon numarası formatı. Lütfen 5XX XXX XX XX şeklinde girin.';
+      case 'credential-already-in-use':
+      case 'account-exists-with-different-credential':
+        return 'Bu telefon numarası başka bir kullanıcı hesabında zaten kayıtlıdır. Aynı numara birden fazla hesapta kullanılamaz.';
       case 'too-many-requests':
         return 'Bu numaraya çok fazla istek gönderildi. Güvenlik nedeniyle lütfen birkaç dakika bekleyip tekrar deneyin.';
       case 'quota-exceeded':

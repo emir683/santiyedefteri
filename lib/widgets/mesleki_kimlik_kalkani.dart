@@ -224,111 +224,182 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
   }
 
   void _sozlesmeModaliniGoster() {
+    FocusScope.of(context).unfocus();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final titleColor = isDark ? Colors.white : const Color(0xFF0F172A);
     final bodyColor = isDark ? Colors.white70 : const Color(0xFF334155);
 
-    PanelGlassWidgets.buildModalSheet(
+    showModalBottomSheet<void>(
       context: context,
-      child: Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
-        ),
-        padding: const EdgeInsets.fromLTRB(6, 6, 6, 20),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (modalContext) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 40, 12, 16),
+          child: PanelGlassWidgets.buildModalSheet(
+            context: modalContext,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(modalContext).height * 0.82,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  PanelGlassWidgets.buildIconBadge(
-                    context: context,
-                    icon: Icons.gavel_rounded,
-                    accentColor: const Color(0xFF10B981),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Şantiye Pazarı Kullanıcı Sözleşmesi',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                        color: titleColor,
+                  // Tutamaç çubuğu
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 14),
+                      decoration: BoxDecoration(
+                        color: isDark ? Colors.white24 : Colors.black26,
+                        borderRadius: BorderRadius.circular(2),
                       ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      PanelGlassWidgets.buildIconBadge(
+                        context: modalContext,
+                        icon: Icons.gavel_rounded,
+                        accentColor: const Color(0xFF10B981),
+                        compact: true,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Şantiye Pazarı Kullanıcı Sözleşmesi',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                                color: titleColor,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            const Text(
+                              '6698 Sayılı KVKK Aydınlatma Metni & Gizlilik Taahhütnamesi',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF10B981),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(modalContext),
+                        icon: Icon(
+                          Icons.close_rounded,
+                          color: bodyColor,
+                          size: 20,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Divider(color: isDark ? Colors.white12 : Colors.black12),
+                  const SizedBox(height: 8),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildSozlesmeMaddesi(
+                            maddeNo: '1',
+                            baslik: 'Taraflar, Konu ve Yasal Dayanak',
+                            metin:
+                                'İşbu Sözleşme ve Aydınlatma Metni; 6098 sayılı Türk Borçlar Kanunu, 6563 sayılı Elektronik Ticaretin Düzenlenmesi Hakkında Kanun, 5651 sayılı İnternet Ortamında Yapılan Yayınların Düzenlenmesi Hakkında Kanun ve 6698 sayılı Kişisel Verilerin Korunması Kanunu ("KVKK") hükümleri çerçevesinde, "Şantiye Puantaj Defteri" uygulaması bünyesindeki "Şantiye Pazarı" modülünü kullanan gerçek veya tüzel kişiler ("Kullanıcı") ile Platform Yönetimi arasındaki hak, yükümlülük ve veri güvenliği esaslarını düzenler.',
+                            titleColor: titleColor,
+                            bodyColor: bodyColor,
+                          ),
+                          _buildSozlesmeMaddesi(
+                            maddeNo: '2',
+                            baslik:
+                                'Mesleki Kimlik (SMS/OTP) Doğrulaması ve Tekil Hesap Kuralı',
+                            metin:
+                                '5651 sayılı Kanun kapsamındaki izlenebilirlik yükümlülüğü ile inşaat sektöründe sahte ilanları, asılsız iş/ekip çağrılarını ve kapora dolandırıcılığını önlemek amacıyla; Şantiye Pazarı\'na erişen her Kullanıcının kendi adına kayıtlı aktif cep telefonu numarasını tek kullanımlık SMS doğrulama kodu (OTP) ile doğrulaması zorunludur. Güvenlik politikası gereği HER TELEFON NUMARASI YALNIZCA TEK BİR KULLANICI HESABINDA tanımlanabilir; doğrulanmış bir numara ikinci bir hesapta kullanılamaz.',
+                            titleColor: titleColor,
+                            bodyColor: bodyColor,
+                          ),
+                          _buildSozlesmeMaddesi(
+                            maddeNo: '3',
+                            baslik:
+                                '6698 Sayılı KVKK Aydınlatma Beyanı ve 3. Taraflarla Paylaşılmama Taahhüdü',
+                            metin:
+                                'KVKK Madde 5/2-(c) ("sözleşmenin kurulması veya ifası") ve Madde 5/2-(f) ("veri sorumlusunun meşru menfaati ve dolandırıcılığın önlenmesi") hukuki sebeplerine dayanarak işlenen cep telefonu numaranız ve mesleki kimlik verileriniz, uçtan uca şifreli sunucularda muhafaza edilir. Kişisel verileriniz; Kullanıcının kendi isteğiyle yayınladığı ilan iletişim bilgileri haricinde HİÇBİR ÜÇÜNCÜ TARAF KİŞİ, KURUM, REKLAM AJANSI, PAZARLAMA ŞİRKETİ VEYA VERİ SİMSARI İLE KESİNLİKLE PAYLAŞILMAZ, SATILMAZ VE TİCARİ AMAÇLA DEVREDİLMEZ.',
+                            titleColor: titleColor,
+                            bodyColor: bodyColor,
+                          ),
+                          _buildSozlesmeMaddesi(
+                            maddeNo: '4',
+                            baslik:
+                                'İlan Doğruluğu, Yasaklı Fiiller ve Cezai Yaptırımlar (TCK m.157-158)',
+                            metin:
+                                'Kullanıcı; Şantiye Pazarı\'nda yayınladığı iş, taşeron, ekip, usta veya malzeme ilanlarının gerçeğe uygun olduğunu, yanıltıcı fiyat veya sahte kimlik bilgisi içermediğini kabul ve taahhüt eder. Gerçeğe aykırı ilan açan, haksız menfaat veya kapora talep eden ya da diğer kullanıcıları mağdur eden hesaplar derhal ve KALICI OLARAK KAPATILIR; ilgili telefon numarası sistem kara listesine alınır ve 5237 sayılı Türk Ceza Kanunu\'nun 158. maddesi (Bilişim Sistemlerinin Kullanılması Suretiyle Nitelikli Dolandırıcılık) uyarınca talep halinde Cumhuriyet Başsavcılıkları ve adli mercilerle resmi kayıtlar paylaşılır.',
+                            titleColor: titleColor,
+                            bodyColor: bodyColor,
+                          ),
+                          _buildSozlesmeMaddesi(
+                            maddeNo: '5',
+                            baslik: 'Aracı Hizmet Sağlayıcı Konumu ve Sorumluluk Sınırı',
+                            metin:
+                                'Platform, 6563 sayılı Kanun kapsamında yalnızca "Aracı Hizmet Sağlayıcı / Yer Sağlayıcı" sıfatıyla ilan ve iletişim altyapısı sunar; müteahhit, şantiye şefi, taşeron ve ustalar arasındaki iş, hizmet, hakediş, SGK veya ödeme anlaşmalarının tarafı ya da kefili değildir. Taraflar kendi aralarındaki ticari ve iş hukuku yükümlülüklerinden (4857 sayılı İş Kanunu ve 6331 sayılı İSG Kanunu dahil) münhasıran sorumludur.',
+                            titleColor: titleColor,
+                            bodyColor: bodyColor,
+                          ),
+                          _buildSozlesmeMaddesi(
+                            maddeNo: '6',
+                            baslik: 'KVKK Madde 11 Kapsamındaki Haklar ve Yürürlük',
+                            metin:
+                                'Kullanıcı, KVKK\'nın 11. maddesi uyarınca dilediği zaman uygulama içi destek veya profil yönetimi üzerinden kişisel verilerinin işlenip işlenmediğini öğrenme, düzeltilmesini isteme ve hesabını silerek verilerinin imhasını talep etme hakkına sahiptir. İşbu 6 maddelik sözleşme, Kullanıcının elektronik ortamda onay kutusunu işaretleyip SMS doğrulamasını tamamlamasıyla birlikte hukuken geçerli ve bağlayıcı olarak yürürlüğe girer.',
+                            titleColor: titleColor,
+                            bodyColor: bodyColor,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF10B981),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: const Icon(
+                        Icons.check_circle_outline_rounded,
+                        size: 18,
+                      ),
+                      label: const Text(
+                        'Sözleşmeyi ve KVKK Metnini Okudum, Onaylıyorum',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                      onPressed: () {
+                        setState(() => _sozlesmeKabulEdildi = true);
+                        Navigator.pop(modalContext);
+                      },
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              Divider(color: isDark ? Colors.white12 : Colors.black12),
-              const SizedBox(height: 10),
-              _buildSozlesmeMaddesi(
-                maddeNo: '1',
-                baslik: 'Amaç ve Kapsam',
-                metin:
-                    'Bu sözleşme, Şantiye Puantaj Defteri platformu bünyesindeki "Şantiye Pazarı" ilan ve ekip bulma modülünün güvenliğini sağlamak, sahte ve dolandırıcılık amaçlı ilanları önlemek ve sektör içi güvenilirliği temin etmek amacıyla yürürlüktedir.',
-                titleColor: titleColor,
-                bodyColor: bodyColor,
-              ),
-              _buildSozlesmeMaddesi(
-                maddeNo: '2',
-                baslik: 'Mesleki Kimlik ve Telefon Doğrulama Zorunluluğu',
-                metin:
-                    'Şantiye Pazarında ilan verebilmek, ekip aramak veya teklif gönderebilmek için her kullanıcının aktif cep telefonu numarasını tek seferlik SMS kodu ile doğrulaması zorunludur. Doğrulanmamış hesaplar pazar işlemlerinde yetkilendirilmez.',
-                titleColor: titleColor,
-                bodyColor: bodyColor,
-              ),
-              _buildSozlesmeMaddesi(
-                maddeNo: '3',
-                baslik: 'Kesin Gizlilik ve 3. Taraflarla Paylaşılmama Taahhüdü',
-                metin:
-                    'Telefon numaranız, kimlik bilgileriniz ve kişisel verileriniz KVKK standartlarında korunur; ASLA hiçbir 3. taraf şirket, reklamveren veya pazarlama kuruluşu ile PAYLAŞILMAZ, SATILMAZ ve devredilmez. Yalnızca dolandırıcılık ve sahte ilan tespitinde güvenlik amacıyla kullanılır.',
-                titleColor: titleColor,
-                bodyColor: bodyColor,
-              ),
-              _buildSozlesmeMaddesi(
-                maddeNo: '4',
-                baslik: 'Sahte İlan ve Kötüye Kullanım Yaptırımları',
-                metin:
-                    'Gerçeğe aykırı malzeme, ekip veya iş ilanı açan, kullanıcıları yanıltıcı teklif veren hesaplar sistem yöneticileri tarafından KALICI OLARAK BANLANIR. Banlanan kullanıcıların telefon ve e-posta adresleri kara listeye alınarak tekrar kayıt açmaları engellenir.',
-                titleColor: titleColor,
-                bodyColor: bodyColor,
-              ),
-              _buildSozlesmeMaddesi(
-                maddeNo: '5',
-                baslik: 'Kullanıcı Sorumluluğu',
-                metin:
-                    'Kullanıcı, ilan açıklamalarında yazdığı iletişim ve teknik bilgilerin doğruluğundan bizzat sorumludur. Platform, taraflar arasındaki ticari anlaşmazlıklarda aracılık yapmaz ancak hukuki talepler doğrultusunda doğrulanmış kayıtları muhafaza eder.',
-                titleColor: titleColor,
-                bodyColor: bodyColor,
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF10B981),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-                  label: const Text(
-                    'Şartları Okudum ve Kabul Ediyorum',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                  ),
-                  onPressed: () {
-                    setState(() => _sozlesmeKabulEdildi = true);
-                    Navigator.pop(context);
-                  },
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -398,7 +469,6 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final themePrimary = AppTheme.primary(context);
-    final themeAccent = AppTheme.accent(context);
     final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
     final textSecondary = isDark ? Colors.white70 : const Color(0xFF334155);
     final textMuted = isDark ? Colors.white54 : const Color(0xFF64748B);
@@ -723,28 +793,32 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: GestureDetector(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8),
                             onTap: _sozlesmeModaliniGoster,
-                            child: Text.rich(
-                              TextSpan(
-                                text: 'Pazar Kullanıcı Sözleşmesi',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  color: themeAccent,
-                                  fontWeight: FontWeight.w800,
-                                  decoration: TextDecoration.underline,
-                                ),
-                                children: [
-                                  TextSpan(
-                                    text: ' ve Gizlilik Taahhüdü\'nü onaylıyorum.',
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      color: textSecondary,
-                                      fontWeight: FontWeight.normal,
-                                      decoration: TextDecoration.none,
-                                    ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Text.rich(
+                                TextSpan(
+                                  text: 'Pazar Kullanıcı Sözleşmesi ve KVKK Metni',
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    color: Color(0xFF10B981),
+                                    fontWeight: FontWeight.w800,
+                                    decoration: TextDecoration.underline,
                                   ),
-                                ],
+                                  children: [
+                                    TextSpan(
+                                      text: '\'ni okudum, onaylıyorum.',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        color: textSecondary,
+                                        fontWeight: FontWeight.normal,
+                                        decoration: TextDecoration.none,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
