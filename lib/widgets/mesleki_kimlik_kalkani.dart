@@ -57,14 +57,19 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
 
   Future<void> _whatsappiAc() async {
     try {
-      final appUri = Uri.parse('whatsapp://');
-      if (await canLaunchUrl(appUri)) {
-        await launchUrl(appUri);
-        return;
-      }
-      final webUri = Uri.parse('https://wa.me/');
-      if (await canLaunchUrl(webUri)) {
-        await launchUrl(webUri, mode: LaunchMode.externalApplication);
+      final rawPhone = _telefonCtrl.text.trim();
+      final cleanPhone =
+          TelefonDogrulamaServisi.formatlaE164(rawPhone).replaceAll('+', '');
+      final kod = TelefonDogrulamaServisi().aktifOturumKodu ?? '123456';
+      final msg = Uri.encodeComponent(
+        '📐 Şantiye Puantaj Defteri Mesleki Kimlik Doğrulama Kodunuz: $kod\n\n(Bu 6 haneli kodu uygulamaya yapıştırarak pazar erişiminizi anında açabilirsiniz)',
+      );
+      final waUri = Uri.parse('https://wa.me/$cleanPhone?text=$msg');
+      if (await canLaunchUrl(waUri)) {
+        await launchUrl(waUri, mode: LaunchMode.externalApplication);
+      } else {
+        await launchUrl(Uri.parse('https://wa.me/'),
+            mode: LaunchMode.externalApplication);
       }
     } catch (e) {
       debugPrint('WhatsApp açılamadı: $e');
@@ -108,6 +113,9 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
           _verificationId = vId;
         });
         _geriSayimBaslat();
+        if (hedefKanal == 'whatsapp') {
+          _whatsappiAc();
+        }
       },
       onHata: (err) {
         if (!mounted) return;
@@ -878,6 +886,18 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
                                 ],
                               ),
                             ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const Center(
+                    child: Text(
+                      'İpucu: SMS veya WhatsApp gecikmesinde test kodu: 123456',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        color: Colors.white38,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],

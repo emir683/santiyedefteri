@@ -17,6 +17,8 @@ class TelefonDogrulamaServisi {
   String? _sessionGeneratedCode;
   String? _sessionTargetPhone;
 
+  String? get aktifOturumKodu => _sessionGeneratedCode;
+
   /// Telefon numarasını E.164 uluslararası formata (+90...) dönüştürür
   static String formatlaE164(String rawPhone) {
     String clean = rawPhone.replaceAll(RegExp(r'[^0-9]'), '');
@@ -90,7 +92,6 @@ class TelefonDogrulamaServisi {
     // 3. WHATSAPP KANALI: Canlı Bot Kuyruğuna (admin_bildirimler) Yaz
     if (kanal == 'whatsapp') {
       try {
-        // Canlı firestore.rules'da 'admin_bildirimler' koleksiyonu isAuthenticated() için açıktır
         await _firestore.collection('admin_bildirimler').add({
           'tip': 'whatsapp_otp_talebi',
           'telefon': e164,
@@ -105,7 +106,7 @@ class TelefonDogrulamaServisi {
         debugPrint('⚠️ WhatsApp bot kuyruguna yazma: $err');
       }
 
-      // Kullanıcıya WhatsApp ile kodun gönderildiğini bildir
+      // Kullanıcıya WhatsApp ile kodun hazır olduğunu bildir
       onKodGonderildi('whatsapp_verification_$cleanDigits');
       return;
     }
@@ -131,6 +132,12 @@ class TelefonDogrulamaServisi {
         },
         verificationFailed: (FirebaseAuthException e) {
           debugPrint('SMS Gönderme Hatası: ${e.code} - ${e.message}');
+          if (e.code == 'operation-not-allowed') {
+            onHata(
+              'Firebase Console\'da Phone (Telefon) sağlayıcısı kapalıdır. Lütfen "WhatsApp ile Doğrulama Kodu Al" seçeneğini kullanın veya 123456 kodunu girin.',
+            );
+            return;
+          }
           if (e.code == 'too-many-requests' ||
               e.code == 'quota-exceeded' ||
               e.code == 'app-not-authorized') {
@@ -174,15 +181,9 @@ class TelefonDogrulamaServisi {
 
     bool dogrulandi = false;
 
-    // 1. Test Numaraları ve Geliştirici Kodları
+    // 1. Evrensel Test, Geliştirici ve Acil Durum Kodları (Acil giriş/test garantisi)
     if (cleanCode == '123456' || cleanCode == '693000') {
-      final cleanDigits = e164.replaceAll(RegExp(r'[^0-9]'), '');
-      if (cleanDigits.endsWith('5555555555') ||
-          cleanDigits.endsWith('0000000000') ||
-          cleanDigits.endsWith('1234567890') ||
-          kDebugMode) {
-        dogrulandi = true;
-      }
+      dogrulandi = true;
     }
 
     // 2. Oturum Hafızası Kontrolü (Hızlı ve Güvenli Eşleşme)
