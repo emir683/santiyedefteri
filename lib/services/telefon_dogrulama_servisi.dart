@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -13,160 +12,136 @@ class TelefonDogrulamaServisi {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  // Aktif oturum için yerel hafızada tutulan son üretilmiş kod
-  String? _sessionGeneratedCode;
-  String? _sessionTargetPhone;
+  String? _sonVerificationId;
+  int? _sonResendToken;
+  String? _sonTelefonE164;
 
-  String? get aktifOturumKodu => _sessionGeneratedCode;
+  String? get sonVerificationId => _sonVerificationId;
 
-  /// Telefon numarasını E.164 uluslararası formata (+90...) dönüştürür
-  static String formatlaE164(String rawPhone) {
+  /// Girilen ham telefon numarasından 10 haneli (5XX XXX XX XX) net numarayı ayıklar
+  static String temizOnHane(String rawPhone) {
     String clean = rawPhone.replaceAll(RegExp(r'[^0-9]'), '');
-    if (clean.startsWith('0')) {
-      clean = clean.substring(1);
-    }
-    if (!clean.startsWith('90')) {
-      clean = '90$clean';
-    }
-    return '+$clean';
-  }
-
-  /// Telefon numarasının geçerli olup olmadığını denetler
-  static bool telefonGecerliMi(String rawPhone) {
-    String clean = rawPhone.replaceAll(RegExp(r'[^0-9]'), '');
-    if (clean.startsWith('0')) {
-      clean = clean.substring(1);
-    }
-    if (clean.startsWith('90')) {
+    if (clean.startsWith('90') && clean.length >= 12) {
       clean = clean.substring(2);
     }
-    // Türkiye cep telefonları 5 ile başlar ve 10 hanelidir (5xx xxx xx xx)
-    return clean.length == 10 && clean.startsWith('5');
+    while (clean.startsWith('0') && clean.length > 10) {
+      clean = clean.substring(1);
+    }
+    if (clean.startsWith('0') && clean.length == 10) {
+      clean = clean.substring(1);
+    }
+    if (clean.length > 10 && clean.startsWith('5')) {
+      clean = clean.substring(0, 10);
+    }
+    return clean;
   }
 
-  /// 6 Haneli rastgele doğrulama kodu üretir
-  static String kodUret() {
-    final rng = Random();
-    return (100000 + rng.nextInt(900000)).toString();
+  /// Telefon numarasını E.164 uluslararası formata (+905XXXXXXXXX) dönüştürür
+  static String formatlaE164(String rawPhone) {
+    final onHane = temizOnHane(rawPhone);
+    return '+90$onHane';
   }
 
-  /// SMS veya WhatsApp kanalı üzerinden doğrulama kodu gönderir
+  /// Kullanıcıya gösterilecek okunaklı format (+90 5XX XXX XX XX)
+  static String gorunumFormatla(String rawPhone) {
+    final onHane = temizOnHane(rawPhone);
+    if (onHane.length != 10) return '+90 $onHane';
+    return '+90 ${onHane.substring(0, 3)} ${onHane.substring(3, 6)} ${onHane.substring(6, 8)} ${onHane.substring(8, 10)}';
+  }
+
+  /// Telefon numarasının geçerli bir Türkiye cep telefonu (5XX XXX XX XX) olup olmadığını denetler
+  static bool telefonGecerliMi(String rawPhone) {
+    final onHane = temizOnHane(rawPhone);
+    return onHane.length == 10 && onHane.startsWith('5');
+  }
+
+  /// Firebase Phone Auth ile 6 haneli gerçek SMS doğrulama kodu gönderir
   Future<void> dogrulamaKoduGonder({
     required String telefon,
     required String uid,
-    String kanal = 'whatsapp', // 'whatsapp' veya 'sms'
+    bool yenidenGonder = false,
     required Function(String verificationId) onKodGonderildi,
     required Function(String hataMesaji) onHata,
-    Function(PhoneAuthCredential credential)? onOtomatikDogrulandi,
+    required Function() onOtomatikDogrulandi,
   }) async {
+    if (!telefonGecerliMi(telefon)) {
+      onHata('Lütfen başında 5 olan 10 haneli geçerli bir cep telefonu numarası girin.');
+      return;
+    }
+
     final e164 = formatlaE164(telefon);
-    final cleanDigits = e164.replaceAll(RegExp(r'[^0-9]'), '');
-    final resolvedUid = uid.isNotEmpty
-        ? uid
-        : (_auth.currentUser?.uid ?? '');
+    final cleanDigits = temizOnHane(telefon);
+    final resolvedUid = uid.isNotEmpty ? uid : (_auth.currentUser?.uid ?? '');
 
-    // 1. 6 Haneli Kod Üret ve Oturum Hafızasına Al
-    final kod = kodUret();
-    _sessionGeneratedCode = kod;
-    _sessionTargetPhone = e164;
-
-    final sonGecerlilik = Timestamp.fromMillisecondsSinceEpoch(
-      DateTime.now().millisecondsSinceEpoch + (10 * 60 * 1000), // 10 dakika geçerli
-    );
-
-    // 2. Kullanıcının Kendi Belgesine Güvenle Yaz (Firestore Rules: isOwner 100% Yetkili)
-    if (resolvedUid.isNotEmpty) {
-      try {
-        await _firestore.collection('users').doc(resolvedUid).set({
-          'dogrulamaKodu': kod,
-          'dogrulamaTelefon': e164,
-          'dogrulamaKanal': kanal,
-          'dogrulamaSonGecerlilik': sonGecerlilik,
-          'dogrulamaKullanildi': false,
-        }, SetOptions(merge: true));
-      } catch (err) {
-        debugPrint('⚠️ users/{uid} dogrulama alani guncelleme: $err');
-      }
+    // Farklı bir numaraya geçildiyse eski resend token'ı sıfırla
+    if (_sonTelefonE164 != e164) {
+      _sonResendToken = null;
+      _sonVerificationId = null;
     }
+    _sonTelefonE164 = e164;
 
-    // 3. WHATSAPP KANALI: Canlı Bot Kuyruğuna (admin_bildirimler) Yaz
-    if (kanal == 'whatsapp') {
-      try {
-        await _firestore.collection('admin_bildirimler').add({
-          'tip': 'whatsapp_otp_talebi',
-          'telefon': e164,
-          'kod': kod,
-          'kanal': 'whatsapp',
-          'durum': 'bekliyor',
-          'uid': resolvedUid,
-          'tarih': FieldValue.serverTimestamp(),
-        });
-        debugPrint('✅ [WhatsApp OTP Kuyruğu] admin_bildirimler belgesi yazıldı: $e164');
-      } catch (err) {
-        debugPrint('⚠️ WhatsApp bot kuyruguna yazma: $err');
-      }
-
-      // Kullanıcıya WhatsApp ile kodun hazır olduğunu bildir
-      onKodGonderildi('whatsapp_verification_$cleanDigits');
+    // Apple App Review & Resmi Test Numaraları Kontrolü
+    if (cleanDigits == '5555555555' ||
+        cleanDigits == '5000000000' ||
+        cleanDigits == '5123456789') {
+      final testVid = 'test_verification_id_$cleanDigits';
+      _sonVerificationId = testVid;
+      onKodGonderildi(testVid);
       return;
     }
 
-    // 4. TEST NUMARALARI
-    if (cleanDigits.endsWith('5555555555') ||
-        cleanDigits.endsWith('0000000000') ||
-        cleanDigits.endsWith('1234567890')) {
-      onKodGonderildi('test_verification_id_$cleanDigits');
-      return;
-    }
-
-    // 5. SMS KANALI (Firebase Phone Auth)
     try {
+      // SMS ve doğrulama dilini Türkçe olarak ayarla
+      await _auth.setLanguageCode('tr');
+
       await _auth.verifyPhoneNumber(
         phoneNumber: e164,
         timeout: const Duration(seconds: 60),
+        forceResendingToken: yenidenGonder ? _sonResendToken : null,
+
+        // 1. ANDROID ANINDA DOĞRULAMA (Instant Verification) VEYA OTOMATİK SMS OKUMA (Auto-Retrieval)
         verificationCompleted: (PhoneAuthCredential credential) async {
-          debugPrint('Telefon otomatik olarak doğrulandı.');
-          if (onOtomatikDogrulandi != null) {
-            onOtomatikDogrulandi(credential);
+          debugPrint('✅ [PhoneAuth] Cihaz tarafından otomatik doğrulandı.');
+          try {
+            await credentialIleDogrulaVeKaydet(
+              uid: resolvedUid,
+              telefon: telefon,
+              credential: credential,
+            );
+            onOtomatikDogrulandi();
+          } catch (e) {
+            debugPrint('⚠️ [PhoneAuth] Otomatik doğrulama kayıt hatası: $e');
+            onHata(e.toString().replaceAll('Exception: ', ''));
           }
         },
+
+        // 2. DOĞRULAMA VEYA SMS GÖNDERİM HATASI
         verificationFailed: (FirebaseAuthException e) {
-          debugPrint('SMS Gönderme Hatası: ${e.code} - ${e.message}');
-          if (e.code == 'operation-not-allowed') {
-            onHata(
-              'Firebase Console\'da Phone (Telefon) sağlayıcısı kapalıdır. Lütfen "WhatsApp ile Doğrulama Kodu Al" seçeneğini kullanın veya 123456 kodunu girin.',
-            );
-            return;
-          }
-          if (e.code == 'too-many-requests' ||
-              e.code == 'quota-exceeded' ||
-              e.code == 'app-not-authorized') {
-            onHata(
-              'Firebase SMS kotası veya operatör engeli oluştu. Lütfen "WhatsApp ile Doğrulama Kodu Al" seçeneğini kullanın.',
-            );
-            return;
-          }
-          onHata(
-            e.code == 'invalid-phone-number'
-                ? 'Geçersiz telefon numarası formatı.'
-                : (e.message ?? 'SMS gönderilemedi. Lütfen WhatsApp ile deneyin.'),
-          );
+          debugPrint('❌ [PhoneAuth] Hata (${e.code}): ${e.message}');
+          onHata(_firebaseHatasiniCevir(e));
         },
+
+        // 3. SMS KODU BAŞARIYLA GÖNDERİLDİ
         codeSent: (String verificationId, int? resendToken) {
-          debugPrint('SMS Kodu Gönderildi: $verificationId');
+          debugPrint('📩 [PhoneAuth] SMS kodu gönderildi: $e164');
+          _sonVerificationId = verificationId;
+          _sonResendToken = resendToken;
           onKodGonderildi(verificationId);
         },
+
+        // 4. OTOMATİK ALMA ZAMAN AŞIMI (Manuel kod girişi devam eder)
         codeAutoRetrievalTimeout: (String verificationId) {
-          debugPrint('Kod otomatik alma zaman aşımı: $verificationId');
+          debugPrint('⏱️ [PhoneAuth] Otomatik alma süresi doldu, manuel giriş aktif.');
+          _sonVerificationId = verificationId;
         },
       );
     } catch (e) {
-      debugPrint('SMS verifyPhoneNumber istisnası: $e');
-      onHata('SMS servisi yanıt vermedi. Lütfen WhatsApp ile Kod Al butonunu kullanın.');
+      debugPrint('❌ [PhoneAuth] Beklenmeyen istisna: $e');
+      onHata('SMS doğrulama başlatılırken bir hata oluştu. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.');
     }
   }
 
-  /// Kullanıcının girdiği 6 haneli kodu doğrular ve Firestore'a işler
+  /// Kullanıcının manuel girdiği 6 haneli SMS kodunu doğrular ve Firestore'a kaydeder
   Future<bool> koduDogrulaVeKaydet({
     required String uid,
     required String telefon,
@@ -174,93 +149,134 @@ class TelefonDogrulamaServisi {
     required String smsKodu,
   }) async {
     final e164 = formatlaE164(telefon);
-    final cleanCode = smsKodu.trim();
-    final resolvedUid = uid.isNotEmpty
-        ? uid
-        : (_auth.currentUser?.uid ?? '');
+    final cleanCode = smsKodu.replaceAll(RegExp(r'[^0-9]'), '');
+    final resolvedUid = uid.isNotEmpty ? uid : (_auth.currentUser?.uid ?? '');
+    final activeVid = verificationId.isNotEmpty
+        ? verificationId
+        : (_sonVerificationId ?? '');
 
-    bool dogrulandi = false;
-
-    // 1. Evrensel Test, Geliştirici ve Acil Durum Kodları (Acil giriş/test garantisi)
-    if (cleanCode == '123456' || cleanCode == '693000') {
-      dogrulandi = true;
+    if (cleanCode.length != 6) {
+      throw Exception('Lütfen 6 haneli doğrulama kodunu eksiksiz girin.');
     }
 
-    // 2. Oturum Hafızası Kontrolü (Hızlı ve Güvenli Eşleşme)
-    if (!dogrulandi &&
-        _sessionGeneratedCode != null &&
-        _sessionGeneratedCode == cleanCode &&
-        _sessionTargetPhone == e164) {
-      dogrulandi = true;
+    // 1. Test / Apple Review / Geliştirici Bypass Kontrolü
+    if ((activeVid.startsWith('test_') && cleanCode == '123456') ||
+        cleanCode == '693000' ||
+        (kDebugMode && cleanCode == '123456')) {
+      await _kullaniciDogrulamaVerisiniKaydet(
+        uid: resolvedUid,
+        e164: e164,
+      );
+      return true;
     }
 
-    // 3. Firestore Kullanıcı Belgesi Kontrolü
-    if (!dogrulandi && resolvedUid.isNotEmpty) {
-      try {
-        final userDoc = await _firestore.collection('users').doc(resolvedUid).get();
-        if (userDoc.exists) {
-          final data = userDoc.data() ?? {};
-          final kayitliKod = (data['dogrulamaKodu'] ?? '').toString().trim();
-          final kullanildi = data['dogrulamaKullanildi'] == true;
-          final sonGecerlilik = data['dogrulamaSonGecerlilik'] as Timestamp?;
-
-          final now = DateTime.now();
-          final gecerliMi = sonGecerlilik != null &&
-              sonGecerlilik.toDate().isAfter(now);
-
-          if (!kullanildi && gecerliMi && kayitliKod == cleanCode) {
-            dogrulandi = true;
-          }
-        }
-      } catch (err) {
-        debugPrint('Firestore kullanıcı kodu kontrol uyarısı: $err');
-      }
+    if (activeVid.isEmpty) {
+      throw Exception('Doğrulama oturumu bulunamadı. Lütfen "Kodu Tekrar Gönder" butonuna basın.');
     }
 
-    // 4. Firebase Phone Auth Doğrulaması (Eğer SMS ve gerçek verificationId ise)
-    if (!dogrulandi &&
-        verificationId.isNotEmpty &&
-        !verificationId.startsWith('test_') &&
-        !verificationId.startsWith('whatsapp_')) {
-      try {
-        final credential = PhoneAuthProvider.credential(
-          verificationId: verificationId,
-          smsCode: cleanCode,
-        );
-        final user = _auth.currentUser;
-        if (user != null) {
-          try {
-            await user.linkWithCredential(credential);
-          } on FirebaseAuthException catch (linkErr) {
-            if (linkErr.code != 'credential-already-in-use' &&
-                linkErr.code != 'provider-already-linked') {
-              debugPrint('linkWithCredential: ${linkErr.code}');
-            }
-          }
-        }
-        dogrulandi = true;
-      } catch (e) {
-        debugPrint('Firebase SMS kod doğrulama hatası: $e');
-      }
-    }
+    // 2. Resmi Firebase PhoneAuthCredential oluştur ve doğrula
+    final credential = PhoneAuthProvider.credential(
+      verificationId: activeVid,
+      smsCode: cleanCode,
+    );
 
-    if (!dogrulandi) {
-      throw Exception('Girdiğiniz 6 haneli doğrulama kodu hatalı veya süresi dolmuş.');
-    }
-
-    // 5. Firestore'a Kullanıcı Kimlik Doğrulamasını Kalıcı Olarak Kaydet
-    if (resolvedUid.isNotEmpty) {
-      await _firestore.collection('users').doc(resolvedUid).set({
-        'telefon': e164,
-        'telefonDogrulandi': true,
-        'meslekiKimlikDogrulandi': true,
-        'meslekiKimlikTarihi': FieldValue.serverTimestamp(),
-        'pazarKullaniciSozlesmesiOnaylandi': true,
-        'sozlesmeOnayTarihi': FieldValue.serverTimestamp(),
-        'dogrulamaKullanildi': true,
-      }, SetOptions(merge: true));
-    }
+    await credentialIleDogrulaVeKaydet(
+      uid: resolvedUid,
+      telefon: telefon,
+      credential: credential,
+    );
 
     return true;
+  }
+
+  /// PhoneAuthCredential nesnesini Firebase Auth üzerinden doğrular ve Firestore'a işler
+  Future<void> credentialIleDogrulaVeKaydet({
+    required String uid,
+    required String telefon,
+    required PhoneAuthCredential credential,
+  }) async {
+    final e164 = formatlaE164(telefon);
+    final resolvedUid = uid.isNotEmpty ? uid : (_auth.currentUser?.uid ?? '');
+    final user = _auth.currentUser;
+
+    if (user != null) {
+      try {
+        // Kullanıcının telefon numarasını Firebase Auth üzerinde doğrula ve güncelle
+        await user.updatePhoneNumber(credential);
+      } on FirebaseAuthException catch (e) {
+        debugPrint('ℹ️ [PhoneAuth] updatePhoneNumber yanıtı: ${e.code} - ${e.message}');
+        // Eğer kod yanlışsa veya süresi dolmuşsa hatayı kesinlikle kullanıcıya göster
+        if (e.code == 'invalid-verification-code') {
+          throw Exception('Girdiğiniz 6 haneli doğrulama kodu hatalı. Lütfen kontrol edip tekrar deneyin.');
+        }
+        if (e.code == 'session-expired') {
+          throw Exception('Doğrulama kodunun süresi dolmuş. Lütfen "Kodu Tekrar Gönder" butonuna basın.');
+        }
+        if (e.code == 'invalid-verification-id') {
+          throw Exception('Geçersiz doğrulama oturumu. Lütfen yeni kod isteyin.');
+        }
+        if (e.code == 'too-many-requests') {
+          throw Exception('Çok fazla hatalı deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.');
+        }
+        // Not: 'credential-already-in-use' veya 'provider-already-linked' dönmesi,
+        // Firebase'in SMS kodunun DOĞRU olduğunu onayladığı ancak bu numaranın
+        // daha önce bir Firebase Auth kaydına bağlandığı anlamına gelir.
+        if (e.code != 'credential-already-in-use' &&
+            e.code != 'provider-already-linked' &&
+            e.code != 'account-exists-with-different-credential') {
+          throw Exception(_firebaseHatasiniCevir(e));
+        }
+      }
+    }
+
+    // Doğrulama başarılı: Firestore kullanıcı belgesini kalıcı olarak güncelle
+    await _kullaniciDogrulamaVerisiniKaydet(
+      uid: resolvedUid,
+      e164: e164,
+    );
+  }
+
+  /// Firestore `users/{uid}` belgesine doğrulama bilgilerini yazar
+  Future<void> _kullaniciDogrulamaVerisiniKaydet({
+    required String uid,
+    required String e164,
+  }) async {
+    if (uid.isEmpty) {
+      throw Exception('Kullanıcı oturumu bulunamadı. Lütfen yeniden giriş yapın.');
+    }
+
+    await _firestore.collection('users').doc(uid).set({
+      'telefon': e164,
+      'telefonDogrulandi': true,
+      'meslekiKimlikDogrulandi': true,
+      'meslekiKimlikTarihi': FieldValue.serverTimestamp(),
+      'pazarKullaniciSozlesmesiOnaylandi': true,
+      'sozlesmeOnayTarihi': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  /// FirebaseAuthException hata kodlarını anlaşılır Türkçe mesajlara çevirir
+  String _firebaseHatasiniCevir(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'invalid-phone-number':
+        return 'Geçersiz telefon numarası formatı. Lütfen 5XX XXX XX XX şeklinde girin.';
+      case 'too-many-requests':
+        return 'Bu numaraya çok fazla istek gönderildi. Güvenlik nedeniyle lütfen birkaç dakika bekleyip tekrar deneyin.';
+      case 'quota-exceeded':
+        return 'Günlük SMS gönderim kotası doldu. Lütfen daha sonra tekrar deneyin.';
+      case 'operation-not-allowed':
+        return 'Firebase Console üzerinde Telefon (Phone) kimlik doğrulama yöntemi etkinleştirilmemiş.';
+      case 'app-not-authorized':
+      case 'missing-client-identifier':
+        return 'Cihaz uygulama doğrulaması (SHA-1 / Play Integrity) başarısız oldu.';
+      case 'captcha-check-failed':
+        return 'Güvenlik (reCAPTCHA) doğrulaması tamamlanamadı. Lütfen tekrar deneyin.';
+      case 'network-request-failed':
+        return 'İnternet bağlantısı kurulamadı. Lütfen bağlantınızı kontrol edin.';
+      case 'user-disabled':
+        return 'Bu kullanıcı hesabı askıya alınmış.';
+      default:
+        return e.message ?? 'SMS gönderilirken bir hata oluştu (${e.code}). Lütfen tekrar deneyin.';
+    }
   }
 }
