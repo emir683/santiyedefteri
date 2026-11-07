@@ -29,7 +29,7 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
   bool _yukleniyor = false;
   String _verificationId = '';
   String? _hataMesaji;
-  String _seciliKanal = 'whatsapp'; // 'whatsapp' veya 'sms'
+  String _seciliKanal = 'sms'; // 'sms' veya 'whatsapp'
 
   int _kalanSure = 60;
   Timer? _timer;
@@ -579,12 +579,12 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
                   ),
                   const SizedBox(height: 12),
 
-                  // 1. BUTON: WHATSAPP İLE KOD AL (ÖNCELİKLİ & EN HIZLI)
+                  // 1. BUTON: SMS İLE DOĞRULAMA KODU AL (PRIMARY)
                   SizedBox(
                     height: 44,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF25D366), // WhatsApp Yeşili
+                        backgroundColor: const Color(0xFF10B981),
                         foregroundColor: Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
@@ -593,8 +593,8 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
                       ),
                       onPressed: _yukleniyor
                           ? null
-                          : () => _kodGonder(kanal: 'whatsapp'),
-                      child: _yukleniyor && _seciliKanal == 'whatsapp'
+                          : () => _kodGonder(kanal: 'sms'),
+                      child: _yukleniyor && _seciliKanal == 'sms'
                           ? const SizedBox(
                               width: 18,
                               height: 18,
@@ -608,10 +608,10 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Icon(Icons.chat_bubble_rounded, size: 16),
+                                  Icon(Icons.sms_rounded, size: 16),
                                   SizedBox(width: 8),
                                   Text(
-                                    'WhatsApp ile Doğrulama Kodu Al',
+                                    'SMS ile Doğrulama Kodu Al',
                                     style: TextStyle(
                                       fontWeight: FontWeight.w900,
                                       fontSize: 13,
@@ -624,27 +624,27 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
                   ),
                   const SizedBox(height: 8),
 
-                  // 2. BUTON: SMS İLE KOD AL
+                  // 2. BUTON: WHATSAPP İLE KOD AL
                   SizedBox(
-                    height: 40,
+                    height: 42,
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: Colors.white24),
+                        foregroundColor: const Color(0xFF25D366),
+                        side: const BorderSide(color: Color(0xFF25D366), width: 1.2),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                       onPressed: _yukleniyor
                           ? null
-                          : () => _kodGonder(kanal: 'sms'),
-                      child: _yukleniyor && _seciliKanal == 'sms'
+                          : () => _kodGonder(kanal: 'whatsapp'),
+                      child: _yukleniyor && _seciliKanal == 'whatsapp'
                           ? const SizedBox(
                               width: 16,
                               height: 16,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: Colors.white,
+                                color: Color(0xFF25D366),
                               ),
                             )
                           : const FittedBox(
@@ -652,13 +652,14 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Icon(Icons.sms_outlined, size: 15),
+                                  Icon(Icons.chat_bubble_rounded, size: 15, color: Color(0xFF25D366)),
                                   SizedBox(width: 8),
                                   Text(
-                                    'SMS ile Kod Gönder',
+                                    'WhatsApp ile Kod Al',
                                     style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 12.5,
+                                      color: Color(0xFF25D366),
                                     ),
                                   ),
                                 ],
