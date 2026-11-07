@@ -1,9 +1,9 @@
 /**
  * Şantiye Puantaj Defteri - WhatsApp Doğrulama Botu 🤖📲
  *
- * Bu bot Firestore'daki 'dogrulama_talepleri' koleksiyonunu anlık (real-time) dinler.
+ * Bu bot Firestore'daki 'admin_bildirimler' koleksiyonunu anlık dinler.
  * Kullanıcı "WhatsApp ile Doğrulama Kodu Al" dediğinde bot isteği anında yakalar,
- * WhatsApp üzerinden kodu iletir ve Firestore'u günceller.
+ * WhatsApp üzerinden kodu iletir ve durumu günceller.
  *
  * Çalıştırmak için:
  * node scripts/whatsapp_dogrulama_botu.js
@@ -23,10 +23,11 @@ const db = admin.firestore();
 
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 console.log('🤖 ŞANTİYE DEFTERİ - WHATSAPP DOĞRULAMA BOTU BAŞLATILDI');
-console.log('📡 Dinlenen Koleksiyon: dogrulama_talepleri (durum == "bekliyor")');
+console.log('📡 Dinlenen Kanal: admin_bildirimler (tip == "whatsapp_otp_talebi")');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
 
-db.collection('dogrulama_talepleri')
+db.collection('admin_bildirimler')
+  .where('tip', '==', 'whatsapp_otp_talebi')
   .where('durum', '==', 'bekliyor')
   .onSnapshot(
     (snapshot) => {
@@ -37,13 +38,13 @@ db.collection('dogrulama_talepleri')
           const telefon = data.telefon;
           const kod = data.kod;
 
-          console.log(`\n🔔 [YENİ DOĞRULAMA İSTEĞİ GELDİ]`);
+          console.log(`\n🔔 [YENİ DOĞRULAMA TALEBİ YAKALANDI]`);
           console.log(`   📱 Alıcı Numarası : ${telefon}`);
           console.log(`   🔑 6 Haneli Kod   : ${kod}`);
           console.log(`   🕒 İstek Zamanı   : ${new Date().toLocaleTimeString('tr-TR')}`);
-          console.log(`   💬 İletilen Metin : "📐 Şantiye Puantaj Defteri Mesleki Kimlik Doğrulama Kodunuz: ${kod}"`);
+          console.log(`   💬 İletilen Mesaj : "📐 Şantiye Puantaj Defteri Mesleki Kimlik Doğrulama Kodunuz: ${kod}"`);
 
-          // Opsiyonel: Meta Cloud API / Green-API / Twilio Entegrasyonu
+          // Meta Cloud API / Green-API / Twilio Entegrasyonu
           if (process.env.WHATSAPP_API_URL && process.env.WHATSAPP_TOKEN) {
             try {
               const res = await fetch(process.env.WHATSAPP_API_URL, {
@@ -67,12 +68,12 @@ db.collection('dogrulama_talepleri')
               console.error(`   ❌ WhatsApp API Gönderim Hatası:`, err.message);
             }
           } else {
-            console.log(`   ℹ️ [Canlı Bot Modu]: Kod yakalandı ve onay için sisteme işlendi.`);
+            console.log(`   ℹ️ [Canlı Bot]: Kod başarıyla sisteme kaydedildi ve onay bekliyor.`);
           }
 
           // Durumu 'gonderildi' yap
           try {
-            await db.collection('dogrulama_talepleri').doc(docId).update({
+            await db.collection('admin_bildirimler').doc(docId).update({
               durum: 'gonderildi',
               gonderildiZamani: admin.firestore.FieldValue.serverTimestamp(),
             });
@@ -87,4 +88,3 @@ db.collection('dogrulama_talepleri')
       console.error('❌ Firestore Snapshot dinleme hatası:', err.message);
     }
   );
-

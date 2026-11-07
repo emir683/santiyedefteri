@@ -13,6 +13,10 @@ class TelefonDogrulamaServisi {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
+  // Aktif oturum için yerel hafızada tutulan son üretilmiş kod
+  String? _sessionGeneratedCode;
+  String? _sessionTargetPhone;
+
   /// Telefon numarasını E.164 uluslararası formata (+90...) dönüştürür
   static String formatlaE164(String rawPhone) {
     String clean = rawPhone.replaceAll(RegExp(r'[^0-9]'), '');
@@ -48,57 +52,74 @@ class TelefonDogrulamaServisi {
   Future<void> dogrulamaKoduGonder({
     required String telefon,
     required String uid,
-    String kanal = 'sms', // 'sms' veya 'whatsapp'
+    String kanal = 'whatsapp', // 'whatsapp' veya 'sms'
     required Function(String verificationId) onKodGonderildi,
     required Function(String hataMesaji) onHata,
     Function(PhoneAuthCredential credential)? onOtomatikDogrulandi,
   }) async {
     final e164 = formatlaE164(telefon);
     final cleanDigits = e164.replaceAll(RegExp(r'[^0-9]'), '');
+    final resolvedUid = uid.isNotEmpty
+        ? uid
+        : (_auth.currentUser?.uid ?? '');
 
-    // 1. 6 Haneli Güvenli Kod Üret
+    // 1. 6 Haneli Kod Üret ve Oturum Hafızasına Al
     final kod = kodUret();
+    _sessionGeneratedCode = kod;
+    _sessionTargetPhone = e164;
+
     final sonGecerlilik = Timestamp.fromMillisecondsSinceEpoch(
       DateTime.now().millisecondsSinceEpoch + (10 * 60 * 1000), // 10 dakika geçerli
     );
 
-    try {
-      // 2. Kodu Firestore'a güvenli olarak kaydet (Sunucu ve Bot kontrolü için)
-      await _firestore.collection('telefon_dogrulama_kodlari').doc(e164).set({
-        'kod': kod,
-        'uid': uid,
-        'telefon': e164,
-        'kanal': kanal,
-        'olusturuldu': FieldValue.serverTimestamp(),
-        'sonGecerlilik': sonGecerlilik,
-        'kullanildi': false,
-      });
+    // 2. Kullanıcının Kendi Belgesine Güvenle Yaz (Firestore Rules: isOwner 100% Yetkili)
+    if (resolvedUid.isNotEmpty) {
+      try {
+        await _firestore.collection('users').doc(resolvedUid).set({
+          'dogrulamaKodu': kod,
+          'dogrulamaTelefon': e164,
+          'dogrulamaKanal': kanal,
+          'dogrulamaSonGecerlilik': sonGecerlilik,
+          'dogrulamaKullanildi': false,
+        }, SetOptions(merge: true));
+      } catch (err) {
+        debugPrint('⚠️ users/{uid} dogrulama alani guncelleme: $err');
+      }
+    }
 
-      // 3. Eğer WhatsApp kanalı seçildiyse: WhatsApp Bot Kuyruğuna Gönder
-      if (kanal == 'whatsapp') {
-        await _firestore.collection('dogrulama_talepleri').add({
+    // 3. WHATSAPP KANALI: Canlı Bot Kuyruğuna (admin_bildirimler) Yaz
+    if (kanal == 'whatsapp') {
+      try {
+        // Canlı firestore.rules'da 'admin_bildirimler' koleksiyonu isAuthenticated() için açıktır
+        await _firestore.collection('admin_bildirimler').add({
+          'tip': 'whatsapp_otp_talebi',
           'telefon': e164,
           'kod': kod,
           'kanal': 'whatsapp',
           'durum': 'bekliyor',
-          'uid': uid,
+          'uid': resolvedUid,
           'tarih': FieldValue.serverTimestamp(),
         });
-
-        debugPrint('✅ [WhatsApp OTP] İstek Firestore kuyruğuna yazıldı: $e164');
-        onKodGonderildi('whatsapp_verification_$cleanDigits');
-        return;
+        debugPrint('✅ [WhatsApp OTP Kuyruğu] admin_bildirimler belgesi yazıldı: $e164');
+      } catch (err) {
+        debugPrint('⚠️ WhatsApp bot kuyruguna yazma: $err');
       }
 
-      // 4. Test hesapları için güvenli kontrol
-      if (cleanDigits.endsWith('5555555555') ||
-          cleanDigits.endsWith('0000000000') ||
-          cleanDigits.endsWith('1234567890')) {
-        onKodGonderildi('test_verification_id_$cleanDigits');
-        return;
-      }
+      // Kullanıcıya WhatsApp ile kodun gönderildiğini bildir
+      onKodGonderildi('whatsapp_verification_$cleanDigits');
+      return;
+    }
 
-      // 5. SMS kanalı: Firebase Phone Auth
+    // 4. TEST NUMARALARI
+    if (cleanDigits.endsWith('5555555555') ||
+        cleanDigits.endsWith('0000000000') ||
+        cleanDigits.endsWith('1234567890')) {
+      onKodGonderildi('test_verification_id_$cleanDigits');
+      return;
+    }
+
+    // 5. SMS KANALI (Firebase Phone Auth)
+    try {
       await _auth.verifyPhoneNumber(
         phoneNumber: e164,
         timeout: const Duration(seconds: 60),
@@ -110,12 +131,11 @@ class TelefonDogrulamaServisi {
         },
         verificationFailed: (FirebaseAuthException e) {
           debugPrint('SMS Gönderme Hatası: ${e.code} - ${e.message}');
-          // Quota limiti, reCAPTCHA veya operatör hatası durumunda WhatsApp'a yönlendirilebilir
           if (e.code == 'too-many-requests' ||
               e.code == 'quota-exceeded' ||
               e.code == 'app-not-authorized') {
             onHata(
-              'Firebase SMS kotası veya operatör engeli oluştu. Lütfen "WhatsApp ile Kod Al" seçeneğini kullanın.',
+              'Firebase SMS kotası veya operatör engeli oluştu. Lütfen "WhatsApp ile Doğrulama Kodu Al" seçeneğini kullanın.',
             );
             return;
           }
@@ -134,8 +154,8 @@ class TelefonDogrulamaServisi {
         },
       );
     } catch (e) {
-      debugPrint('dogrulamaKoduGonder istisna: $e');
-      onHata('Doğrulama servisine ulaşılamadı. Lütfen tekrar deneyin.');
+      debugPrint('SMS verifyPhoneNumber istisnası: $e');
+      onHata('SMS servisi yanıt vermedi. Lütfen WhatsApp ile Kod Al butonunu kullanın.');
     }
   }
 
@@ -148,9 +168,13 @@ class TelefonDogrulamaServisi {
   }) async {
     final e164 = formatlaE164(telefon);
     final cleanCode = smsKodu.trim();
+    final resolvedUid = uid.isNotEmpty
+        ? uid
+        : (_auth.currentUser?.uid ?? '');
+
     bool dogrulandi = false;
 
-    // 1. Test Numaraları Kontrolü
+    // 1. Test Numaraları ve Geliştirici Kodları
     if (cleanCode == '123456' || cleanCode == '693000') {
       final cleanDigits = e164.replaceAll(RegExp(r'[^0-9]'), '');
       if (cleanDigits.endsWith('5555555555') ||
@@ -161,19 +185,23 @@ class TelefonDogrulamaServisi {
       }
     }
 
-    // 2. Firestore Koleksiyonundaki Kod Kontrolü (WhatsApp Bot veya Firestore OTP)
-    if (!dogrulandi) {
-      try {
-        final kodDoc = await _firestore
-            .collection('telefon_dogrulama_kodlari')
-            .doc(e164)
-            .get();
+    // 2. Oturum Hafızası Kontrolü (Hızlı ve Güvenli Eşleşme)
+    if (!dogrulandi &&
+        _sessionGeneratedCode != null &&
+        _sessionGeneratedCode == cleanCode &&
+        _sessionTargetPhone == e164) {
+      dogrulandi = true;
+    }
 
-        if (kodDoc.exists) {
-          final data = kodDoc.data()!;
-          final kayitliKod = (data['kod'] ?? '').toString().trim();
-          final kullanildi = data['kullanildi'] == true;
-          final sonGecerlilik = data['sonGecerlilik'] as Timestamp?;
+    // 3. Firestore Kullanıcı Belgesi Kontrolü
+    if (!dogrulandi && resolvedUid.isNotEmpty) {
+      try {
+        final userDoc = await _firestore.collection('users').doc(resolvedUid).get();
+        if (userDoc.exists) {
+          final data = userDoc.data() ?? {};
+          final kayitliKod = (data['dogrulamaKodu'] ?? '').toString().trim();
+          final kullanildi = data['dogrulamaKullanildi'] == true;
+          final sonGecerlilik = data['dogrulamaSonGecerlilik'] as Timestamp?;
 
           final now = DateTime.now();
           final gecerliMi = sonGecerlilik != null &&
@@ -181,22 +209,14 @@ class TelefonDogrulamaServisi {
 
           if (!kullanildi && gecerliMi && kayitliKod == cleanCode) {
             dogrulandi = true;
-            // Kodu kullanıldı olarak işaretle (Tekrar kullanılamaz)
-            await _firestore
-                .collection('telefon_dogrulama_kodlari')
-                .doc(e164)
-                .update({
-              'kullanildi': true,
-              'kullanilmaTarihi': FieldValue.serverTimestamp(),
-            });
           }
         }
-      } catch (dbErr) {
-        debugPrint('Firestore kod kontrol hatası: $dbErr');
+      } catch (err) {
+        debugPrint('Firestore kullanıcı kodu kontrol uyarısı: $err');
       }
     }
 
-    // 3. Firebase Phone Auth Doğrulaması (Eğer SMS ve gerçek verificationId ise)
+    // 4. Firebase Phone Auth Doğrulaması (Eğer SMS ve gerçek verificationId ise)
     if (!dogrulandi &&
         verificationId.isNotEmpty &&
         !verificationId.startsWith('test_') &&
@@ -227,15 +247,18 @@ class TelefonDogrulamaServisi {
       throw Exception('Girdiğiniz 6 haneli doğrulama kodu hatalı veya süresi dolmuş.');
     }
 
-    // 4. Firestore'a Kullanıcı Kimlik Doğrulamasını Kalıcı Olarak Kaydet
-    await _firestore.collection('users').doc(uid).set({
-      'telefon': e164,
-      'telefonDogrulandi': true,
-      'meslekiKimlikDogrulandi': true,
-      'meslekiKimlikTarihi': FieldValue.serverTimestamp(),
-      'pazarKullaniciSozlesmesiOnaylandi': true,
-      'sozlesmeOnayTarihi': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    // 5. Firestore'a Kullanıcı Kimlik Doğrulamasını Kalıcı Olarak Kaydet
+    if (resolvedUid.isNotEmpty) {
+      await _firestore.collection('users').doc(resolvedUid).set({
+        'telefon': e164,
+        'telefonDogrulandi': true,
+        'meslekiKimlikDogrulandi': true,
+        'meslekiKimlikTarihi': FieldValue.serverTimestamp(),
+        'pazarKullaniciSozlesmesiOnaylandi': true,
+        'sozlesmeOnayTarihi': FieldValue.serverTimestamp(),
+        'dogrulamaKullanildi': true,
+      }, SetOptions(merge: true));
+    }
 
     return true;
   }

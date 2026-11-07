@@ -142,5 +142,14 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isAuthenticated();
     }
+
+    // 10. TELEFON VE MESLEKİ KİMLİK DOĞRULAMA TALEPLERİ
+    match /dogrulama_talepleri/{docId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    match /telefon_dogrulama_kodlari/{docId} {
+      allow read, write: if isAuthenticated();
+    }
   }
 }
