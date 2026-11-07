@@ -1172,6 +1172,28 @@ class _SistemYonetimEkraniState extends State<SistemYonetimEkrani>
                                       ),
                                     ),
                                   ],
+                                  if (data['meslekiKimlikDogrulandi'] == true ||
+                                      data['telefonDogrulandi'] == true) ...[
+                                    const SizedBox(width: 4),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 4, vertical: 1),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.15),
+                                        borderRadius:
+                                            BorderRadius.circular(3),
+                                      ),
+                                      child: const Text(
+                                        'KİMLİK ONAYLI',
+                                        style: TextStyle(
+                                          fontSize: 7.5,
+                                          fontWeight: FontWeight.w900,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                   if (isBanned) ...[
                                     const SizedBox(width: 4),
                                     Container(
@@ -1195,7 +1217,7 @@ class _SistemYonetimEkraniState extends State<SistemYonetimEkrani>
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '$email • $ilanSayisi İlan',
+                                '$email ${data['telefon'] != null && data['telefon'].toString().isNotEmpty ? '• ${data['telefon']} ' : ''}• $ilanSayisi İlan',
                                 style: const TextStyle(
                                   fontSize: 10.5,
                                   color: Colors.white54,
@@ -1209,6 +1231,10 @@ class _SistemYonetimEkraniState extends State<SistemYonetimEkrani>
                           icon: const Icon(Icons.more_vert_rounded,
                               size: 18, color: Colors.white70),
                           onSelected: (action) async {
+                            final meslekiKimlikVar =
+                                data['meslekiKimlikDogrulandi'] == true ||
+                                    data['telefonDogrulandi'] == true;
+
                             if (action == 'ban') {
                               if (isBanned) {
                                 await AuthServisi().kullaniciBaniniKaldir(
@@ -1236,6 +1262,26 @@ class _SistemYonetimEkraniState extends State<SistemYonetimEkrani>
                                   ),
                                 );
                               }
+                            } else if (action == 'mesleki_kimlik') {
+                              await FirebaseFirestore.instance
+                                  .collection('users')
+                                  .doc(uid)
+                                  .set({
+                                'meslekiKimlikDogrulandi': !meslekiKimlikVar,
+                                'telefonDogrulandi': !meslekiKimlikVar,
+                              }, SetOptions(merge: true));
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      !meslekiKimlikVar
+                                          ? '$adSoyad için Mesleki Kimlik & Telefon onaylandı.'
+                                          : '$adSoyad için Mesleki Kimlik onayı kaldırıldı.',
+                                    ),
+                                    backgroundColor: Colors.white,
+                                  ),
+                                );
+                              }
                             } else if (action == 'admin') {
                               await FirebaseFirestore.instance
                                   .collection('users')
@@ -1251,6 +1297,15 @@ class _SistemYonetimEkraniState extends State<SistemYonetimEkrani>
                               value: 'ban',
                               child: Text(
                                   isBanned ? 'Engeli Kaldır' : 'Kullanıcıyı Banla'),
+                            ),
+                            PopupMenuItem(
+                              value: 'mesleki_kimlik',
+                              child: Text(
+                                (data['meslekiKimlikDogrulandi'] == true ||
+                                        data['telefonDogrulandi'] == true)
+                                    ? 'Kimlik Onayını Kaldır'
+                                    : 'Mesleki Kimliği Onayla',
+                              ),
                             ),
                             PopupMenuItem(
                               value: 'admin',

@@ -16,6 +16,7 @@ import 'widgets/glass_surface.dart';
 import 'kufur_filtre_servisi.dart';
 import 'pazar_foto_servisi.dart';
 import 'kullanici_ilan_limit_servisi.dart';
+import 'widgets/mesleki_kimlik_kalkani.dart';
 
 class SantiyePazariEkrani extends StatefulWidget {
   final String teamId;
@@ -5577,6 +5578,21 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                 userSnap.hasData && userSnap.data!.exists
                     ? (userSnap.data!.data() as Map<String, dynamic>?)
                     : null;
+
+            final bool dogrulanmisMi =
+                myUserData?['telefonDogrulandi'] == true ||
+                myUserData?['meslekiKimlikDogrulandi'] == true ||
+                myUserData?['isAdmin'] == true;
+
+            // Mesleki kimlik ve telefon doğrulaması yapılmadıysa Pazar ekranı açılmaz
+            if (myUserData != null && !dogrulanmisMi) {
+              return MeslekiKimlikKalkani(
+                uid: uid,
+                onDogrulandi: () {
+                  setState(() {});
+                },
+              );
+            }
 
             return StreamBuilder<List<PazarAnlasmaTeklifi>>(
               stream: servisi.getPazarAnlasmalariStream(),
