@@ -619,7 +619,7 @@ class _SantiyeDetayEkraniState extends State<SantiyeDetayEkrani> {
                                     ListTile(
                                       dense: true,
                                       leading: const Icon(
-                                        Icons.attach_money,
+                                        Icons.currency_lira_rounded,
                                         size: 18,
                                         color: Colors.redAccent,
                                       ),

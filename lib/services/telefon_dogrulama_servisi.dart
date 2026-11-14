@@ -1,9 +1,19 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 class TelefonDogrulamaServisi {
+  static const int kodSuresiSaniye = 120; // 2 dakika
+  static const int gunlukMaksimumHak = 3; // SMS + WhatsApp toplam günlük 3 hak
+  static const String _whatsappOtpGonderUrl =
+      'https://europe-west1-santiye-yonetim-app.cloudfunctions.net/whatsappOtpGonder';
+  static const String _whatsappOtpDogrulaUrl =
+      'https://europe-west1-santiye-yonetim-app.cloudfunctions.net/whatsappOtpDogrula';
+
   static final TelefonDogrulamaServisi _instance =
       TelefonDogrulamaServisi._internal();
   factory TelefonDogrulamaServisi() => _instance;
@@ -121,12 +131,157 @@ class TelefonDogrulamaServisi {
     return false;
   }
 
-  /// Firebase Phone Auth ile 6 haneli gerçek SMS doğrulama kodu gönderir
+  String _bugunAnahtari() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
+
+  /// Kullanıcının bugün kalan toplam doğrulama kodu hakkını döner (SMS + WhatsApp toplam 3)
+  Future<int> kalanGunlukHak(String uid) async {
+    final prefs = await SharedPreferences.getInstance();
+    final keyPrefix = uid.isNotEmpty ? uid : 'anon';
+    final kayitliTarih = prefs.getString('otp_hak_tarih_$keyPrefix');
+    final bugun = _bugunAnahtari();
+    if (kayitliTarih != bugun) {
+      return gunlukMaksimumHak;
+    }
+    final kullanilan = prefs.getInt('otp_hak_sayac_$keyPrefix') ?? 0;
+    return (gunlukMaksimumHak - kullanilan).clamp(0, gunlukMaksimumHak);
+  }
+
+  /// 2 dakikalık yeni kod bekleme süresinden kalan saniyeyi döner (0 ise yeni kod istenebilir)
+  Future<int> kalanBeklemeSuresiSaniye(String uid) async {
+    final prefs = await SharedPreferences.getInstance();
+    final keyPrefix = uid.isNotEmpty ? uid : 'anon';
+    final sonMs = prefs.getInt('otp_son_gonderim_ms_$keyPrefix') ?? 0;
+    if (sonMs <= 0) return 0;
+    final gecenSn = (DateTime.now().millisecondsSinceEpoch - sonMs) ~/ 1000;
+    if (gecenSn >= kodSuresiSaniye) return 0;
+    return kodSuresiSaniye - gecenSn;
+  }
+
+  Future<void> _hakVeSureKaydet(String uid, {int? kalanHakSunucu}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final keyPrefix = uid.isNotEmpty ? uid : 'anon';
+    final bugun = _bugunAnahtari();
+    final kayitliTarih = prefs.getString('otp_hak_tarih_$keyPrefix');
+    final onceki = kayitliTarih == bugun
+        ? (prefs.getInt('otp_hak_sayac_$keyPrefix') ?? 0)
+        : 0;
+    final yeniKullanilan = kalanHakSunucu != null
+        ? (gunlukMaksimumHak - kalanHakSunucu).clamp(0, gunlukMaksimumHak)
+        : (onceki + 1).clamp(0, gunlukMaksimumHak);
+
+    await prefs.setString('otp_hak_tarih_$keyPrefix', bugun);
+    await prefs.setInt('otp_hak_sayac_$keyPrefix', yeniKullanilan);
+    await prefs.setInt(
+      'otp_son_gonderim_ms_$keyPrefix',
+      DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+
+  bool _whatsappYonlendirmeliHataMi(FirebaseAuthException e) {
+    final msg = e.message ?? '';
+    if (msg.contains('Error code:39') || msg.contains('Error code: 39')) {
+      return true;
+    }
+    switch (e.code) {
+      case 'too-many-requests':
+      case 'quota-exceeded':
+      case 'captcha-check-failed':
+      case 'app-not-authorized':
+      case 'missing-client-identifier':
+      case 'operation-not-allowed':
+      case 'internal-error':
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /// Firebase SMS engeline takıldığında Cloud Function üzerinden WhatsApp OTP gönderir
+  Future<({bool basarili, int? kalanHak, String? hata})> _whatsappIleKodGonder({
+    required String telefon,
+  }) async {
+    try {
+      final user = _auth.currentUser;
+      final idToken = await user?.getIdToken();
+      if (idToken == null || idToken.isEmpty) {
+        return (
+          basarili: false,
+          kalanHak: null,
+          hata: 'Oturum jetonu alınamadı. Lütfen yeniden giriş yapın.',
+        );
+      }
+
+      final res = await http
+          .post(
+            Uri.parse(_whatsappOtpGonderUrl),
+            headers: {
+              'Authorization': 'Bearer $idToken',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'telefon': formatlaE164(telefon)}),
+          )
+          .timeout(const Duration(seconds: 20));
+
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode >= 200 && res.statusCode < 300 && body['ok'] == true) {
+        final kalan = body['kalanHak'] is int ? body['kalanHak'] as int : null;
+        return (basarili: true, kalanHak: kalan, hata: null);
+      }
+      return (
+        basarili: false,
+        kalanHak: body['kalanHak'] is int ? body['kalanHak'] as int : null,
+        hata: (body['error'] ?? 'WhatsApp kodu gönderilemedi.').toString(),
+      );
+    } catch (e) {
+      debugPrint('❌ [WhatsApp OTP] İstek hatası: $e');
+      return (
+        basarili: false,
+        kalanHak: null,
+        hata: 'WhatsApp doğrulama sunucusuna bağlanılamadı.',
+      );
+    }
+  }
+
+  Future<bool> _whatsappKoduDogrula({
+    required String telefon,
+    required String kod,
+  }) async {
+    final user = _auth.currentUser;
+    final idToken = await user?.getIdToken();
+    if (idToken == null || idToken.isEmpty) {
+      throw Exception('Oturum jetonu alınamadı. Lütfen yeniden giriş yapın.');
+    }
+
+    final res = await http
+        .post(
+          Uri.parse(_whatsappOtpDogrulaUrl),
+          headers: {
+            'Authorization': 'Bearer $idToken',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({
+            'telefon': formatlaE164(telefon),
+            'kod': kod,
+          }),
+        )
+        .timeout(const Duration(seconds: 20));
+
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode >= 200 && res.statusCode < 300 && body['ok'] == true) {
+      return true;
+    }
+    throw Exception((body['error'] ?? 'WhatsApp kodu doğrulanamadı.').toString());
+  }
+
+  /// Firebase Phone Auth ile SMS gönderir; operatör/Firebase engeli gelirse otomatik WhatsApp OTP'ye yönlendirir
   Future<void> dogrulamaKoduGonder({
     required String telefon,
     required String uid,
     bool yenidenGonder = false,
-    required Function(String verificationId) onKodGonderildi,
+    required Function(String verificationId, String kanal) onKodGonderildi,
     required Function(String hataMesaji) onHata,
     required Function() onOtomatikDogrulandi,
   }) async {
@@ -136,10 +291,25 @@ class TelefonDogrulamaServisi {
     }
 
     final e164 = formatlaE164(telefon);
-    final cleanDigits = temizOnHane(telefon);
     final resolvedUid = uid.isNotEmpty ? uid : (_auth.currentUser?.uid ?? '');
 
-    // 0. BENZERSİZLİK KONTROLÜ: Bu numara başka bir hesapta kullanılmış mı?
+    // 0a. 2 dakikalık bekleme süresi kontrolü
+    final kalanBekleme = await kalanBeklemeSuresiSaniye(resolvedUid);
+    if (kalanBekleme > 0) {
+      onHata('Yeni kod istemeden önce $kalanBekleme saniye beklemelisiniz.');
+      return;
+    }
+
+    // 0b. Günlük toplam 3 hak kontrolü (SMS + WhatsApp)
+    final kalanHak = await kalanGunlukHak(resolvedUid);
+    if (kalanHak <= 0) {
+      onHata(
+        'Günlük toplam $gunlukMaksimumHak doğrulama kodu hakkınız dolmuştur. Lütfen yarın tekrar deneyin.',
+      );
+      return;
+    }
+
+    // 0c. BENZERSİZLİK KONTROLÜ: Bu numara başka bir hesapta kullanılmış mı?
     if (resolvedUid.isNotEmpty) {
       final baskaHesaptaVar = await telefonBaskaHesaptaKayitliMi(
         rawPhone: telefon,
@@ -160,23 +330,13 @@ class TelefonDogrulamaServisi {
     }
     _sonTelefonE164 = e164;
 
-    // Apple App Review & Resmi Test Numaraları Kontrolü
-    if (cleanDigits == '5555555555' ||
-        cleanDigits == '5000000000' ||
-        cleanDigits == '5123456789') {
-      final testVid = 'test_verification_id_$cleanDigits';
-      _sonVerificationId = testVid;
-      onKodGonderildi(testVid);
-      return;
-    }
-
     try {
       // SMS ve doğrulama dilini Türkçe olarak ayarla
       await _auth.setLanguageCode('tr');
 
       await _auth.verifyPhoneNumber(
         phoneNumber: e164,
-        timeout: const Duration(seconds: 60),
+        timeout: const Duration(seconds: kodSuresiSaniye),
         forceResendingToken: yenidenGonder ? _sonResendToken : null,
 
         // 1. ANDROID ANINDA DOĞRULAMA (Instant Verification) VEYA OTOMATİK SMS OKUMA (Auto-Retrieval)
@@ -195,18 +355,36 @@ class TelefonDogrulamaServisi {
           }
         },
 
-        // 2. DOĞRULAMA VEYA SMS GÖNDERİM HATASI
-        verificationFailed: (FirebaseAuthException e) {
+        // 2. DOĞRULAMA VEYA SMS GÖNDERİM HATASI -> OTOMATİK WHATSAPP YÖNLENDİRMESİ
+        verificationFailed: (FirebaseAuthException e) async {
           debugPrint('❌ [PhoneAuth] Hata (${e.code}): ${e.message}');
+          if (_whatsappYonlendirmeliHataMi(e)) {
+            debugPrint('📲 [Hibrit Auth] Firebase SMS engeli (${e.code}), WhatsApp OTP deneniyor...');
+            final waSonuc = await _whatsappIleKodGonder(telefon: telefon);
+            if (waSonuc.basarili) {
+              await _hakVeSureKaydet(
+                resolvedUid,
+                kalanHakSunucu: waSonuc.kalanHak,
+              );
+              _sonVerificationId = 'whatsapp_otp';
+              onKodGonderildi('whatsapp_otp', 'whatsapp');
+              return;
+            }
+            onHata(
+              '${_firebaseHatasiniCevir(e)}\nWhatsApp yedek kanalı: ${waSonuc.hata ?? "Gönderilemedi"}',
+            );
+            return;
+          }
           onHata(_firebaseHatasiniCevir(e));
         },
 
         // 3. SMS KODU BAŞARIYLA GÖNDERİLDİ
-        codeSent: (String verificationId, int? resendToken) {
+        codeSent: (String verificationId, int? resendToken) async {
           debugPrint('📩 [PhoneAuth] SMS kodu gönderildi: $e164');
+          await _hakVeSureKaydet(resolvedUid);
           _sonVerificationId = verificationId;
           _sonResendToken = resendToken;
-          onKodGonderildi(verificationId);
+          onKodGonderildi(verificationId, 'sms');
         },
 
         // 4. OTOMATİK ALMA ZAMAN AŞIMI (Manuel kod girişi devam eder)
@@ -228,7 +406,6 @@ class TelefonDogrulamaServisi {
     required String verificationId,
     required String smsKodu,
   }) async {
-    final e164 = formatlaE164(telefon);
     final cleanCode = smsKodu.replaceAll(RegExp(r'[^0-9]'), '');
     final resolvedUid = uid.isNotEmpty ? uid : (_auth.currentUser?.uid ?? '');
     final activeVid = verificationId.isNotEmpty
@@ -252,21 +429,15 @@ class TelefonDogrulamaServisi {
       }
     }
 
-    // 1. Apple Review / Test Numarası Kontrolü
-    if ((activeVid.startsWith('test_') && cleanCode == '123456') ||
-        cleanCode == '693000') {
-      await _kullaniciDogrulamaVerisiniKaydet(
-        uid: resolvedUid,
-        e164: e164,
-      );
-      return true;
-    }
-
     if (activeVid.isEmpty) {
       throw Exception('Doğrulama oturumu bulunamadı. Lütfen "Kodu Tekrar Gönder" butonuna basın.');
     }
 
-    // 2. Resmi Firebase PhoneAuthCredential oluştur ve doğrula
+    if (activeVid == 'whatsapp_otp') {
+      return _whatsappKoduDogrula(telefon: telefon, kod: cleanCode);
+    }
+
+    // Resmi Firebase PhoneAuthCredential oluştur ve doğrula
     final credential = PhoneAuthProvider.credential(
       verificationId: activeVid,
       smsCode: cleanCode,

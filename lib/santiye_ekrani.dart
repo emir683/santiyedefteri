@@ -23,10 +23,12 @@ const double _shellDockFabPadding = 96;
 class SantiyeEkrani extends StatefulWidget {
   final String teamId;
   final bool otomatikTurAktif;
+  final double ustEkBosluk;
   const SantiyeEkrani({
     super.key,
     required this.teamId,
     this.otomatikTurAktif = true,
+    this.ustEkBosluk = 0.0,
   });
 
   @override
@@ -629,7 +631,7 @@ class _SantiyeEkraniState extends State<SantiyeEkrani>
                   if (isDemo) return;
                   Navigator.push(
                     context,
-                    SayfaGecisi(
+                    SayfaGecisi.olcekli(
                       sayfa: SantiyeDetayEkrani(
                         santiyeAdi: santiye.ad,
                         teamId: widget.teamId,
@@ -908,7 +910,10 @@ class _SantiyeEkraniState extends State<SantiyeEkrani>
                   return ListView(
                     padding: EdgeInsets.fromLTRB(
                       16,
-                      FloatingLiquidAppBar.topPadding(context, extra: 4),
+                      FloatingLiquidAppBar.topPadding(
+                        context,
+                        extra: 4 + widget.ustEkBosluk,
+                      ),
                       16,
                       _shellDockBodyPadding,
                     ),
@@ -933,7 +938,10 @@ class _SantiyeEkraniState extends State<SantiyeEkrani>
                 return ListView(
                   padding: EdgeInsets.fromLTRB(
                     16,
-                    FloatingLiquidAppBar.topPadding(context, extra: 4),
+                    FloatingLiquidAppBar.topPadding(
+                      context,
+                      extra: 4 + widget.ustEkBosluk,
+                    ),
                     16,
                     _shellDockBodyPadding,
                   ),

@@ -1,8 +1,10 @@
+import FirebaseAuth
+import FirebaseCore
 import Flutter
 import UIKit
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let CAD_CHANNEL = "com.emircf.santiyeyonetim/cad_intent"
   private var cadMethodChannel: FlutterMethodChannel?
   private var pendingCadFile: [String: String]?
@@ -16,8 +18,17 @@ import UIKit
     }
     application.registerForRemoteNotifications()
 
-    let controller: FlutterViewController = window?.rootViewController as! FlutterViewController
-    let channel = FlutterMethodChannel(name: CAD_CHANNEL, binaryMessenger: controller.binaryMessenger)
+    if let url = launchOptions?[.url] as? URL {
+      processIncomingUrl(url)
+    }
+
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+
+    let channel = FlutterMethodChannel(name: CAD_CHANNEL, binaryMessenger: engineBridge.applicationRegistrar.messenger())
     cadMethodChannel = channel
     channel.setMethodCallHandler({ [weak self] (call: FlutterMethodCall, result: @escaping FlutterResult) in
       if call.method == "getInitialCadFile" {
@@ -28,13 +39,32 @@ import UIKit
         result(FlutterMethodNotImplemented)
       }
     })
+  }
 
-    if let url = launchOptions?[.url] as? URL {
-      processIncomingUrl(url)
+  override func application(
+    _ application: UIApplication,
+    didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+  ) {
+    if FirebaseApp.app() != nil {
+      Auth.auth().setAPNSToken(deviceToken, type: .unknown)
     }
+    super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: deviceToken)
+  }
 
-    GeneratedPluginRegistrant.register(with: self)
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  override func application(
+    _ application: UIApplication,
+    didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+    fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+  ) {
+    if FirebaseApp.app() != nil && Auth.auth().canHandleNotification(userInfo) {
+      completionHandler(.noData)
+      return
+    }
+    super.application(
+      application,
+      didReceiveRemoteNotification: userInfo,
+      fetchCompletionHandler: completionHandler
+    )
   }
 
   override func application(
@@ -42,6 +72,9 @@ import UIKit
     open url: URL,
     options: [UIApplication.OpenURLOptionsKey : Any] = [:]
   ) -> Bool {
+    if FirebaseApp.app() != nil && Auth.auth().canHandle(url) {
+      return true
+    }
     processIncomingUrl(url)
     return super.application(app, open: url, options: options)
   }

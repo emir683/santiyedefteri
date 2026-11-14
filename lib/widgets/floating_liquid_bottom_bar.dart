@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_lucide_animated/flutter_lucide_animated.dart' as la;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../performance_provider.dart';
+import 'saha_animasyonlu_ikonlar.dart';
 
 class FloatingLiquidBottomBar extends StatelessWidget {
   const FloatingLiquidBottomBar({
@@ -114,50 +116,58 @@ class FloatingLiquidBottomBar extends StatelessWidget {
             children: [
               Positioned.fill(
                 top: 18,
-                child: isPerf
-                    ? Container(
-                        padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF141A22) : Colors.white,
-                          borderRadius: BorderRadius.circular(28),
-                          border: Border.all(
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.10)
-                                : const Color(0xFFD0DDE3),
-                            width: 1.0,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.06),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
+                child:
+                    isPerf
+                        ? Container(
+                          padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+                          decoration: BoxDecoration(
+                            color:
+                                isDark ? const Color(0xFF141A22) : Colors.white,
+                            borderRadius: BorderRadius.circular(28),
+                            border: Border.all(
+                              color:
+                                  isDark
+                                      ? Colors.white.withValues(alpha: 0.10)
+                                      : const Color(0xFFD0DDE3),
+                              width: 1.0,
                             ),
-                          ],
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: isDark ? 0.25 : 0.06,
+                                ),
+                                blurRadius: 10,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: navRow,
+                        )
+                        : GlassContainer(
+                          quality: _barQuality,
+                          clipBehavior: Clip.antiAlias,
+                          shape: const LiquidRoundedSuperellipse(
+                            borderRadius: 28,
+                          ),
+                          padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+                          child: navRow,
                         ),
-                        child: navRow,
-                      )
-                    : GlassContainer(
-                        quality: _barQuality,
-                        clipBehavior: Clip.antiAlias,
-                        shape: const LiquidRoundedSuperellipse(borderRadius: 28),
-                        padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-                        child: navRow,
-                      ),
               ),
               TweenAnimationBuilder<double>(
                 tween: Tween<double>(end: bubbleCenterX),
                 duration: _slideDuration,
                 curve: _slideCurve,
-                builder: (context, animatedX, _) {
+                child: _SelectedProtrusion(
+                  key: ValueKey<int>(visualIndex),
+                  data: items[visualIndex],
+                  isDark: isDark,
+                  onTap: () => onSelected(_visualToPageIndex[visualIndex]),
+                ),
+                builder: (context, animatedX, protrusionChild) {
                   return Positioned(
                     left: animatedX - 29,
                     top: 0,
-                    child: _SelectedProtrusion(
-                      key: ValueKey<int>(visualIndex),
-                      data: items[visualIndex],
-                      isDark: isDark,
-                      onTap: () => onSelected(_visualToPageIndex[visualIndex]),
-                    ),
+                    child: protrusionChild!,
                   );
                 },
               ),
@@ -170,15 +180,16 @@ class FloatingLiquidBottomBar extends StatelessWidget {
     return SafeArea(
       minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: RepaintBoundary(
-        child: isPerf
-            ? barContent
-            : AdaptiveLiquidGlassLayer(
-                quality: _barQuality,
-                blendAmount: 6,
-                settings: _barLayerSettings(isDark),
-                shape: const LiquidRoundedSuperellipse(borderRadius: 28),
-                child: barContent,
-              ),
+        child:
+            isPerf
+                ? barContent
+                : AdaptiveLiquidGlassLayer(
+                  quality: _barQuality,
+                  blendAmount: 6,
+                  settings: _barLayerSettings(isDark),
+                  shape: const LiquidRoundedSuperellipse(borderRadius: 28),
+                  child: barContent,
+                ),
       ),
     );
   }
@@ -187,40 +198,44 @@ class FloatingLiquidBottomBar extends StatelessWidget {
     return [
       const _NavItemData(
         label: 'Şantiye',
-        icon: Icons.apartment_outlined,
+        icon: Icons.apartment_rounded,
         selectedIcon: Icons.apartment_rounded,
+        lucideData: SahaLucideIkonSeti.building2,
         color: Color(0xFF0F766E),
       ),
       const _NavItemData(
         label: 'Pazar',
-        icon: Icons.storefront_outlined,
+        icon: Icons.storefront_rounded,
         selectedIcon: Icons.storefront_rounded,
+        lucideData: SahaLucideIkonSeti.store,
         color: Color(0xFF0E7490),
       ),
       const _NavItemData(
-        label: 'Ana',
-        icon: Icons.home_outlined,
+        label: 'Merkez',
+        icon: Icons.home_rounded,
         selectedIcon: Icons.home_rounded,
+        lucideData: SahaLucideIkonSeti.house,
         color: Color(0xFF14B8A6),
       ),
       const _NavItemData(
         label: 'Saha',
-        icon: Icons.construction_outlined,
+        icon: Icons.construction_rounded,
         selectedIcon: Icons.construction_rounded,
+        lucideData: SahaLucideIkonSeti.hardHat,
         color: Color(0xFF0F7C86),
       ),
       _NavItemData(
         label: 'Finans',
         icon:
             finansalErisim
-                ? Icons.account_balance_wallet_outlined
+                ? Icons.account_balance_wallet_rounded
                 : Icons.lock_outline_rounded,
         selectedIcon:
             finansalErisim
                 ? Icons.account_balance_wallet_rounded
                 : Icons.lock_outline_rounded,
-        color:
-            finansalErisim ? const Color(0xFFD97706) : Colors.grey.shade500,
+        lucideData: finansalErisim ? SahaLucideIkonSeti.wallet : la.lock,
+        color: finansalErisim ? const Color(0xFFD97706) : Colors.grey.shade500,
       ),
     ];
   }
@@ -259,55 +274,58 @@ class _BarItem extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 46, minWidth: 44),
-        child: TweenAnimationBuilder<double>(
-          tween: Tween<double>(end: isSelected ? 1 : 0),
-          duration: FloatingLiquidBottomBar._itemDuration,
-          curve: FloatingLiquidBottomBar._itemCurve,
-          builder: (context, value, child) {
-            final iconColor = Color.lerp(baseColor, data.color, value)!;
-            final textColor = Color.lerp(baseColor, data.color, value)!;
+      child: SizedBox(
+        width: double.infinity,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 46, minWidth: 44),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: isSelected ? 1 : 0),
+            duration: FloatingLiquidBottomBar._itemDuration,
+            curve: FloatingLiquidBottomBar._itemCurve,
+            builder: (context, value, child) {
+              final iconColor = Color.lerp(baseColor, data.color, value)!;
+              final textColor = Color.lerp(baseColor, data.color, value)!;
 
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.end,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: _iconSize,
-                    height: _iconSize,
-                    child:
-                        isSelected
-                            ? null
-                            : AnimatedScale(
-                              scale: 1.0 + (value * 0.05),
-                              duration: FloatingLiquidBottomBar._itemDuration,
-                              curve: Curves.easeOutCubic,
-                              child: Icon(
-                                data.icon,
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: _iconSize,
+                      height: _iconSize,
+                      child:
+                          isSelected
+                              ? null
+                              : SahaAnimasyonluIkon(
+                                icon: data.icon,
+                                lucideData: data.lucideData,
                                 size: _iconSize,
                                 color: iconColor,
+                                pariltiAktif: false,
+                                surekliAnimasyon: false,
+                                acilisAnimasyonu: false,
                               ),
-                            ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    data.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      height: 1.0,
-                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                      color: textColor,
                     ),
-                  ),
-                ],
-              ),
-            );
-          },
+                    const SizedBox(height: 4),
+                    Text(
+                      data.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        height: 1.0,
+                        fontWeight:
+                            isSelected ? FontWeight.w700 : FontWeight.w600,
+                        color: textColor,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -374,7 +392,12 @@ class _SelectedProtrusion extends StatelessWidget {
                   glowColor: glowColor,
                   shape: const LiquidOval(),
                   settings: FloatingLiquidBottomBar.bubbleSettings(isDark),
-                  child: Icon(data.selectedIcon, size: 24, color: Colors.white),
+                  child: SahaAnimasyonluIkon(
+                    icon: data.selectedIcon,
+                    lucideData: data.lucideData,
+                    size: 24,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ],
@@ -390,11 +413,13 @@ class _NavItemData {
     required this.label,
     required this.icon,
     required this.selectedIcon,
+    required this.lucideData,
     required this.color,
   });
 
   final String label;
   final IconData icon;
   final IconData selectedIcon;
+  final la.LucideAnimatedIconData lucideData;
   final Color color;
 }

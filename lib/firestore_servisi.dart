@@ -1593,6 +1593,39 @@ class FirestoreServisi {
       throw Exception("İşveren takım kimliği (teamId) bulunamadı.");
     }
 
+    String aktifSantiyeId = hedefSantiyeId.trim();
+    final String aktifSantiyeAdi = hedefSantiyeAdi.trim().isNotEmpty
+        ? hedefSantiyeAdi.trim()
+        : 'Genel Şantiye';
+
+    // Eğer yeni bir proje/şantiye adı girildiyse ve ID boşsa şantiyeler koleksiyonunda oluştur
+    if (aktifSantiyeId.isEmpty &&
+        aktifSantiyeAdi.isNotEmpty &&
+        aktifSantiyeAdi != 'Genel Şantiye') {
+      try {
+        final mevcutSantiyeler = await _ekipRef(isverenTeamId)
+            .collection('santiyeler')
+            .where('ad', isEqualTo: aktifSantiyeAdi)
+            .limit(1)
+            .get();
+        if (mevcutSantiyeler.docs.isNotEmpty) {
+          aktifSantiyeId = mevcutSantiyeler.docs.first.id;
+        } else {
+          final yeniSantiyeRef = await _ekipRef(isverenTeamId)
+              .collection('santiyeler')
+              .add(
+                Santiye(
+                  id: '',
+                  ad: aktifSantiyeAdi,
+                ).toMap(),
+              );
+          aktifSantiyeId = yeniSantiyeRef.id;
+        }
+      } catch (e) {
+        debugPrint('Yeni şantiye oluşturma uyarısı: $e');
+      }
+    }
+
     // 1. Üyeyi takımın 'uyeler' listesine ekle (Firestore okuma/yazma erişim izni için zorunlu)
     if (uyeUid.isNotEmpty) {
       try {
@@ -1607,8 +1640,10 @@ class FirestoreServisi {
       try {
         await _db.collection('users').doc(uyeUid).set({
           'aktifGorevTeamId': isverenTeamId,
-          'aktifGorevSantiyeAdi': hedefSantiyeAdi,
-          'aktifGorevEkipAdi': anlasma.ekipAdi,
+          'aktifGorevSantiyeAdi': aktifSantiyeAdi,
+          'aktifGorevEkipAdi': anlasma.hedefOzelEkipAdi.isNotEmpty
+              ? anlasma.hedefOzelEkipAdi
+              : anlasma.ekipAdi,
           'aktifGorevGuncelleme': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
       } catch (e) {
@@ -1616,8 +1651,14 @@ class FirestoreServisi {
       }
     }
 
-    // 2. Ekip mi, bireysel usta mı?
-    if (anlasma.ekipKisiSayisi > 1 && ozelEkip != null) {
+    final bool ekipModu =
+        anlasma.anlasmaTuru == 'ekip_projeye' ||
+        (anlasma.anlasmaTuru != 'isci_ekibe' &&
+            anlasma.ekipKisiSayisi > 1 &&
+            ozelEkip != null);
+
+    // 2. Ekip mi (Projeye Dahil Et), bireysel usta/işçi mi (Ekibe & Puantaja Ekle)?
+    if (ekipModu && ozelEkip != null) {
       final guncelOzelEkip = SantiyeOzelEkibi(
         id: ozelEkip.id,
         ekipAdi: ozelEkip.ekipAdi,
@@ -1625,8 +1666,8 @@ class FirestoreServisi {
         ekipBasiAd: ozelEkip.ekipBasiAd,
         ekipBasiTelefon: ozelEkip.ekipBasiTelefon,
         ekipBasiUid: ozelEkip.ekipBasiUid,
-        santiyeId: hedefSantiyeId,
-        santiyeAdi: hedefSantiyeAdi,
+        santiyeId: aktifSantiyeId,
+        santiyeAdi: aktifSantiyeAdi,
         kisiSayisi: ozelEkip.kisiSayisi,
         anlasmaTipi: ozelEkip.anlasmaTipi,
         isBirimi: ozelEkip.isBirimi,
@@ -1640,7 +1681,8 @@ class FirestoreServisi {
           : (guncelOzelEkip.birimUcret > 0 ? guncelOzelEkip.birimUcret : 2500);
 
       // İşçiler koleksiyonuna "Ekip Parantezi" ile ekle
-      final isciAdi = '[${guncelOzelEkip.ekipAdi}] ${guncelOzelEkip.ekipBasiAd} (${guncelOzelEkip.kisiSayisi} Kişi)';
+      final isciAdi =
+          '[${guncelOzelEkip.ekipAdi}] ${guncelOzelEkip.ekipBasiAd} (${guncelOzelEkip.kisiSayisi} Kişi)';
       final isciRef = await _ekipRef(isverenTeamId).collection('workers').add(
         Isci(
           ad: isciAdi,
@@ -1650,7 +1692,21 @@ class FirestoreServisi {
         ).toMap(),
       );
 
-      final ekipDocRef = _ekipRef(isverenTeamId).collection('santiye_ekipleri').doc();
+      final baslangicHakedisler = <Map<String, dynamic>>[];
+      if (anlasma.avansTutari > 0) {
+        baslangicHakedisler.add({
+          'id': DateTime.now().millisecondsSinceEpoch.toString(),
+          'tarih': DateTime.now().toIso8601String(),
+          'yapilanMiktar': 0.0,
+          'hesaplananTutar': 0.0,
+          'odenenTutar': anlasma.avansTutari,
+          'aciklama': 'Sözleşme Başlangıç / İş Avansı Ödemesi',
+        });
+      }
+
+      final ekipDocRef = _ekipRef(
+        isverenTeamId,
+      ).collection('santiye_ekipleri').doc();
       final kaydedilecekEkip = SantiyeOzelEkibi(
         id: ekipDocRef.id,
         ekipAdi: guncelOzelEkip.ekipAdi,
@@ -1658,62 +1714,82 @@ class FirestoreServisi {
         ekipBasiAd: guncelOzelEkip.ekipBasiAd,
         ekipBasiTelefon: guncelOzelEkip.ekipBasiTelefon,
         ekipBasiUid: guncelOzelEkip.ekipBasiUid,
-        santiyeId: hedefSantiyeId,
-        santiyeAdi: hedefSantiyeAdi,
+        santiyeId: aktifSantiyeId,
+        santiyeAdi: aktifSantiyeAdi,
         kisiSayisi: guncelOzelEkip.kisiSayisi,
         anlasmaTipi: guncelOzelEkip.anlasmaTipi,
         isBirimi: guncelOzelEkip.isBirimi,
         birimUcret: guncelOzelEkip.birimUcret,
         toplamAnlasmaMiktari: guncelOzelEkip.toplamAnlasmaMiktari,
+        odenenTutar: anlasma.avansTutari > 0 ? anlasma.avansTutari : 0,
         bagliIsciId: isciRef.id,
+        hakedisKayitlari: baslangicHakedisler,
         olusturulmaTarihi: DateTime.now(),
       );
       await ekipDocRef.set(kaydedilecekEkip.toMap());
     } else {
-      // Tek kişilik usta / işçi olarak ekle
-      final isciAdi = uyeAd.isNotEmpty ? uyeAd : anlasma.ekipAdi;
+      // Tek kişilik usta / işçi olarak ekibe & puantaja ekle
+      final bransEtiketi = InsaatKategorileri.baslikBul(anlasma.brans);
+      final temelAd = uyeAd.isNotEmpty ? uyeAd : anlasma.ekipAdi;
+      final isciAdi = anlasma.hedefOzelEkipAdi.isNotEmpty
+          ? '[${anlasma.hedefOzelEkipAdi}] $temelAd'
+          : temelAd;
       final double yevmiye = anlasma.birimUcret > 0 ? anlasma.birimUcret : 2000;
       await _ekipRef(isverenTeamId).collection('workers').add(
         Isci(
           ad: isciAdi,
           gunlukMaas: yevmiye,
           linkedUserId: uyeUid.isNotEmpty ? uyeUid : null,
-          isciTuru: 'Usta / İşçi',
+          isciTuru: 'Usta ($bransEtiketi)',
         ).toMap(),
       );
+
+      // Eğer kalfa/müteahhit bu işçiyi mevcut bir özel ekibin (SantiyeOzelEkibi) içine dahil ettiyse:
+      if (anlasma.hedefOzelEkipId.isNotEmpty) {
+        try {
+          await _ekipRef(isverenTeamId)
+              .collection('santiye_ekipleri')
+              .doc(anlasma.hedefOzelEkipId)
+              .update({
+                'kisiSayisi': FieldValue.increment(1),
+                'hakedisKayitlari': FieldValue.arrayUnion([
+                  {
+                    'id': DateTime.now().millisecondsSinceEpoch.toString(),
+                    'tarih': DateTime.now().toIso8601String(),
+                    'yapilanMiktar': 0.0,
+                    'hesaplananTutar': 0.0,
+                    'odenenTutar': anlasma.avansTutari > 0
+                        ? anlasma.avansTutari
+                        : 0.0,
+                    'aciklama':
+                        'Kadroya usta dahil edildi: $temelAd (${yevmiye.toStringAsFixed(0)} TL/Gün)',
+                  },
+                ]),
+              });
+        } catch (e) {
+          debugPrint('Mevcut özel ekibe işçi ekleme uyarısı: $e');
+        }
+      }
     }
 
     // 3. Anlaşma durumunu güncelle ve sistem mesajı ekle
+    final String sistemMesaji = ekipModu
+        ? '🤝 Anlaşma onaylandı! [${anlasma.ekipAdi}] ekibi (${anlasma.ekipKisiSayisi} Kişi) "$aktifSantiyeAdi" projesine taşeron ekip olarak dahil edildi.'
+        : '👷 Anlaşma onaylandı! ${uyeAd.isNotEmpty ? uyeAd : anlasma.ekipAdi} ustası ${anlasma.hedefOzelEkipAdi.isNotEmpty ? "[${anlasma.hedefOzelEkipAdi}] ekibine ve " : ""}"$aktifSantiyeAdi" puantaj kadrosuna eklendi.';
+
     final yeniMesajlar = [
       ...anlasma.mesajlar,
       {
         'gonderenUid': kullaniciId,
         'gonderenAd': 'Sistem',
-        'mesaj':
-            '🤝 Anlaşma onaylandı! ${anlasma.ekipAdi} ${anlasma.ekipKisiSayisi > 1 ? "ekibi" : "ustası"} "$hedefSantiyeAdi" şantiyesine ve işçi kadrosuna dahil edildi.',
+        'mesaj': sistemMesaji,
         'tarih': DateTime.now().toIso8601String(),
       },
     ];
 
-    final guncelAnlasma = PazarAnlasmaTeklifi(
-      id: anlasma.id,
-      ilanId: anlasma.ilanId,
-      ilanBaslik: anlasma.ilanBaslik,
-      gonderenUid: anlasma.gonderenUid,
-      gonderenAd: anlasma.gonderenAd,
-      gonderenTelefon: anlasma.gonderenTelefon,
-      gonderenTeamId: anlasma.gonderenTeamId,
-      aliciUid: anlasma.aliciUid,
-      aliciAd: anlasma.aliciAd,
-      aliciTelefon: anlasma.aliciTelefon,
-      brans: anlasma.brans,
-      ekipAdi: anlasma.ekipAdi,
-      santiyeId: hedefSantiyeId,
-      santiyeAdi: hedefSantiyeAdi,
-      ucretTipi: anlasma.ucretTipi,
-      birimUcret: anlasma.birimUcret,
-      tahminiIsMiktari: anlasma.tahminiIsMiktari,
-      ekipKisiSayisi: anlasma.ekipKisiSayisi,
+    final guncelAnlasma = anlasma.copyWith(
+      santiyeId: aktifSantiyeId,
+      santiyeAdi: aktifSantiyeAdi,
       durum: 'ekibe_aktarildi',
       mesajlar: yeniMesajlar,
       guncellenmeTarihi: DateTime.now(),
@@ -1726,13 +1802,14 @@ class FirestoreServisi {
       try {
         await _db.collection('users').doc(uyeUid).collection('bildirimler').add({
           'baslik': 'Tebrikler! Anlaşmanız Onaylandı 🤝',
-          'mesaj':
-              '"$hedefSantiyeAdi" şantiyesine ${anlasma.ekipKisiSayisi > 1 ? "[${anlasma.ekipAdi}] ekibiyle" : "usta olarak"} dahil edildiniz.',
+          'mesaj': ekipModu
+              ? '"$aktifSantiyeAdi" projesine [${anlasma.ekipAdi}] ekibinizle dahil edildiniz.'
+              : '"$aktifSantiyeAdi" şantiyesinde ${anlasma.hedefOzelEkipAdi.isNotEmpty ? "[${anlasma.hedefOzelEkipAdi}] ekibine " : ""}usta olarak kadroya eklendiniz.',
           'tarih': FieldValue.serverTimestamp(),
           'okundu': false,
           'tur': 'pazar_anlasma_onay',
           'teamId': isverenTeamId,
-          'santiyeAdi': hedefSantiyeAdi,
+          'santiyeAdi': aktifSantiyeAdi,
         });
       } catch (e) {
         debugPrint('Bildirim oluşturma hatası: $e');
@@ -1745,8 +1822,9 @@ class FirestoreServisi {
         'uyeUid': uyeUid,
         'uyeAd': uyeAd,
         'ekipAdi': anlasma.ekipAdi,
-        'santiye': hedefSantiyeAdi,
+        'santiye': aktifSantiyeAdi,
         'kisiSayisi': anlasma.ekipKisiSayisi,
+        'anlasmaTuru': anlasma.anlasmaTuru,
       });
     } catch (e) {
       debugPrint('Log işlemi hatası: $e');

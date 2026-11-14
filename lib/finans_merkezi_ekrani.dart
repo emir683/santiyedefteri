@@ -14,6 +14,9 @@ import 'user_model.dart';
 import 'widgets/floating_liquid_app_bar.dart';
 import 'widgets/glass_surface.dart';
 import 'tema_ayarlari.dart';
+import 'tur_servisi.dart';
+import 'widgets/interactive_tour/interactive_tour_model.dart';
+import 'widgets/interactive_tour/interactive_tour_overlay.dart';
 
 class FinansMerkeziEkrani extends StatefulWidget {
   final String teamId;
@@ -32,11 +35,67 @@ class FinansMerkeziEkrani extends StatefulWidget {
 }
 
 class _FinansMerkeziEkraniState extends State<FinansMerkeziEkrani> {
+  final _kasaOzetKey = GlobalKey();
+  final _aySonuKartKey = GlobalKey();
+  final _odemelerKartKey = GlobalKey();
+  bool _turAktif = false;
+
+  void _turBaslat() {
+    if (_turAktif) return;
+    setState(() => _turAktif = true);
+  }
+
+  Future<void> _turBitir() async {
+    if (mounted) {
+      setState(() => _turAktif = false);
+    }
+    await TurServisi.finansTurGosterildiOlarakIsaretle();
+  }
+
+  List<TourStep> _buildTourSteps() {
+    return [
+      const TourStep(
+        id: 'finans_giris',
+        title: 'Finans & Kasa Merkezi',
+        description:
+            'Şantiyelerinizin aylık tahsilatlarını, verilen işçi avanslarını, saha masraflarını ve ay sonu hakediş raporlarını bu merkezden yönetin.',
+        icon: Icons.account_balance_wallet_rounded,
+      ),
+      TourStep(
+        id: 'finans_kasa_ozet',
+        targetKey: _kasaOzetKey,
+        title: 'Aylık Net Kasa Durumu',
+        description:
+            'Bu ay aldığınız toplam ödemelerden verilen avanslar ve günlük saha masrafları otomatik düşülerek net kasa bakiyeniz anlık hesaplanır.',
+        icon: Icons.savings_rounded,
+        targetBorderRadius: 20,
+      ),
+      TourStep(
+        id: 'finans_ay_sonu',
+        targetKey: _aySonuKartKey,
+        title: 'Ay Sonu & Hakediş Raporları',
+        description:
+            'Personel ve taşeron ekiplerin aylık yevmiye/hakediş dökümlerini görmek, PDF/Excel rapor almak için bu kartı açın.',
+        icon: Icons.assessment_rounded,
+        targetBorderRadius: 20,
+      ),
+      TourStep(
+        id: 'finans_odemeler',
+        targetKey: _odemelerKartKey,
+        title: 'Ödemeler & Avanslar',
+        description:
+            'İşverenden alınan hakediş tahsilatlarını ve ustalara verilen avansları buradan kaydedip takip edebilirsiniz.',
+        icon: Icons.receipt_long_rounded,
+        targetBorderRadius: 20,
+      ),
+    ];
+  }
+
   void _altSayfayaGit(Widget sayfa) {
     HapticFeedback.selectionClick();
     Navigator.push(
       context,
-      SayfaGecisi(sayfa: sayfa),
+      SayfaGecisi.ortakEksen(sayfa: sayfa),
     );
   }
 
@@ -52,13 +111,17 @@ class _FinansMerkeziEkraniState extends State<FinansMerkeziEkrani> {
     final ayBaslangic = DateTime(now.year, now.month, 1);
     final ayBitis = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: const FloatingLiquidAppBar(
-        title: 'Finans',
-        showHamburger: true,
-        showPrivacyButton: true,
-      ),
+    return Stack(
+      children: [
+        Scaffold(
+          extendBodyBehindAppBar: true,
+          appBar: FloatingLiquidAppBar(
+            title: 'Finans',
+            showHamburger: true,
+            showPrivacyButton: true,
+            showTourButton: true,
+            onTourPressed: _turBaslat,
+          ),
       body: GlassPageSurface(
         preferSoftLightBackground: true,
         child: StreamBuilder<List<AlinanOdeme>>(
@@ -104,6 +167,17 @@ class _FinansMerkeziEkraniState extends State<FinansMerkeziEkrani> {
                       }
                     }
 
+                    final bool demoGoster =
+                        _turAktif &&
+                        toplamOdeme == 0 &&
+                        toplamAvans == 0 &&
+                        toplamMasraf == 0;
+                    final gosterilenOdeme = demoGoster ? 285000.0 : toplamOdeme;
+                    final gosterilenAvans = demoGoster ? 64500.0 : toplamAvans;
+                    final gosterilenMasraf = demoGoster ? 18400.0 : toplamMasraf;
+                    final gosterilenRapor = demoGoster ? 18 : raporlar.length;
+                    final gosterilenYevmiye = demoGoster ? 142.5 : toplamYevmiye;
+
                     return ListView(
                       physics: const BouncingScrollPhysics(),
                       padding: EdgeInsets.fromLTRB(
@@ -114,90 +188,99 @@ class _FinansMerkeziEkraniState extends State<FinansMerkeziEkrani> {
                       ),
                       children: [
                         // ÜST KÜÇÜK DURUM BİLGİSİ
-                        PanelGlassWidgets.buildCard(
-                          context: context,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Row(
-                                children: [
-                                  PanelGlassWidgets.buildIconBadge(
-                                    context: context,
-                                    icon: Icons.account_balance_wallet_rounded,
-                                    accentColor: const Color(0xFFD97706),
-                                    compact: true,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Finans & Kasa',
-                                        style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w800,
-                                          color: isDark ? Colors.white : const Color(0xFF102A43),
+                        KeyedSubtree(
+                          key: _kasaOzetKey,
+                          child: PanelGlassWidgets.buildCard(
+                            context: context,
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Row(
+                                  children: [
+                                    PanelGlassWidgets.buildIconBadge(
+                                      context: context,
+                                      icon: Icons.account_balance_wallet_rounded,
+                                      accentColor: const Color(0xFFD97706),
+                                      compact: true,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          demoGoster ? 'Finans & Kasa (Örnek)' : 'Finans & Kasa',
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w800,
+                                            color: isDark ? Colors.white : const Color(0xFF102A43),
+                                          ),
                                         ),
-                                      ),
-                                      Text(
-                                        '${_ayAdi(now.month)} ${now.year}',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          color: isDark ? Colors.white60 : Colors.black54,
+                                        Text(
+                                          '${_ayAdi(now.month)} ${now.year}',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: isDark ? Colors.white60 : Colors.black54,
+                                          ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                              PanelGlassWidgets.buildInset(
-                                context: context,
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                child: Text(
-                                  privacy.isHidden
-                                      ? '•••• ₺'
-                                      : FormatYardimcisi.paraFormatla(toplamOdeme - toplamAvans - toplamMasraf),
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: (toplamOdeme - toplamAvans - toplamMasraf) >= 0
-                                        ? const Color(0xFF10B981)
-                                        : const Color(0xFFEF4444),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                                PanelGlassWidgets.buildInset(
+                                  context: context,
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  child: Text(
+                                    privacy.isHidden
+                                        ? '•••• ₺'
+                                        : FormatYardimcisi.paraFormatla(gosterilenOdeme - gosterilenAvans - gosterilenMasraf),
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: (gosterilenOdeme - gosterilenAvans - gosterilenMasraf) >= 0
+                                          ? const Color(0xFF10B981)
+                                          : const Color(0xFFEF4444),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                         const SizedBox(height: 14),
 
                         // 1. KART: AY SONU & HAKEDİŞ RAPORU ÖZETİ
-                        _buildOzetKarti(
-                          context: context,
-                          isDark: isDark,
-                          icon: Icons.assessment_rounded,
-                          accentColor: AppTheme.contrastIcon(context, isDark: isDark),
-                          baslik: 'Ay Sonu & Hakediş',
-                          altBilgi: '${raporlar.length} Rapor • ${toplamYevmiye.toStringAsFixed(1)} Yevmiye • Masraf: ${privacy.isHidden ? "•••• ₺" : FormatYardimcisi.paraFormatla(toplamMasraf)}',
-                          butonMetni: 'Raporu Aç',
-                          onTap: () => _altSayfayaGit(
-                            AySonuRaporEkrani(teamId: widget.teamId),
+                        KeyedSubtree(
+                          key: _aySonuKartKey,
+                          child: _buildOzetKarti(
+                            context: context,
+                            isDark: isDark,
+                            icon: Icons.assessment_rounded,
+                            accentColor: AppTheme.contrastIcon(context, isDark: isDark),
+                            baslik: 'Ay Sonu & Hakediş',
+                            altBilgi: '$gosterilenRapor Rapor • ${gosterilenYevmiye.toStringAsFixed(1)} Yevmiye • Masraf: ${privacy.isHidden ? "•••• ₺" : FormatYardimcisi.paraFormatla(gosterilenMasraf)}',
+                            butonMetni: 'Raporu Aç',
+                            onTap: () => _altSayfayaGit(
+                              AySonuRaporEkrani(teamId: widget.teamId),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 12),
 
                         // 2. KART: ÖDEMELER & AVANSLAR ÖZETİ
-                        _buildOzetKarti(
-                          context: context,
-                          isDark: isDark,
-                          icon: Icons.receipt_long_rounded,
-                          accentColor: const Color(0xFFD97706),
-                          baslik: 'Ödemeler & Avanslar',
-                          altBilgi: 'Tahsilat: ${privacy.isHidden ? "•••• ₺" : FormatYardimcisi.paraFormatla(toplamOdeme)} • Avans: ${privacy.isHidden ? "•••• ₺" : FormatYardimcisi.paraFormatla(toplamAvans)}',
-                          butonMetni: 'Kasa & Ödemeler',
-                          onTap: () => _altSayfayaGit(
-                            OdemelerEkrani(teamId: widget.teamId),
+                        KeyedSubtree(
+                          key: _odemelerKartKey,
+                          child: _buildOzetKarti(
+                            context: context,
+                            isDark: isDark,
+                            icon: Icons.receipt_long_rounded,
+                            accentColor: const Color(0xFFD97706),
+                            baslik: 'Ödemeler & Avanslar',
+                            altBilgi: 'Tahsilat: ${privacy.isHidden ? "•••• ₺" : FormatYardimcisi.paraFormatla(gosterilenOdeme)} • Avans: ${privacy.isHidden ? "•••• ₺" : FormatYardimcisi.paraFormatla(gosterilenAvans)}',
+                            butonMetni: 'Kasa & Ödemeler',
+                            onTap: () => _altSayfayaGit(
+                              OdemelerEkrani(teamId: widget.teamId),
+                            ),
                           ),
                         ),
                       ],
@@ -209,6 +292,14 @@ class _FinansMerkeziEkraniState extends State<FinansMerkeziEkrani> {
           },
         ),
       ),
+    ),
+        if (_turAktif)
+          InteractiveTourOverlay(
+            steps: _buildTourSteps(),
+            onFinish: _turBitir,
+            onSkip: _turBitir,
+          ),
+      ],
     );
   }
 

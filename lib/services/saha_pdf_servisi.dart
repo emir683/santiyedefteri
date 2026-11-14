@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import '../models/kullanici_saha_profili.dart';
 
 /// Türkiye İSG ve Çalışma Mevzuatına (6331 Sayılı İSG Kanunu, KKD Yönetmeliği,
 /// İş Ekipmanlarının Kullanımında Sağlık ve Güvenlik Şartları Yönetmeliği) uygun
@@ -605,6 +606,527 @@ class SahaPdfServisi {
     await Printing.layoutPdf(
       onLayout: (PdfPageFormat format) async => pdf.save(),
       name: filename,
+    );
+  }
+
+  /// Şantiye Pazarı üzerinden yapılan anlaşmalar (Ekibin Projeye Dahil Edilmesi,
+  /// İşçinin Ekibe Eklenmesi veya Tedarik/Hizmet) için Noter Onayına ve Islak İmzaya
+  /// uygun resmi sözleşme PDF'i üretir ve yazdırır/paylaşır.
+  static Future<void> pazarAnlasmaSozlesmesiPdfOlustur({
+    required PazarAnlasmaTeklifi anlasma,
+    String isverenAdVeyaUnvan = '',
+    String isverenTelefon = '',
+    String yukleniciAdVeyaUnvan = '',
+    String yukleniciTelefon = '',
+    String? sehir,
+  }) async {
+    final isverenAd = isverenAdVeyaUnvan.trim().isNotEmpty
+        ? isverenAdVeyaUnvan.trim()
+        : (anlasma.gonderenAd.trim().isNotEmpty
+            ? anlasma.gonderenAd.trim()
+            : 'İşveren / Ana Yüklenici');
+    final yukleniciAd = yukleniciAdVeyaUnvan.trim().isNotEmpty
+        ? yukleniciAdVeyaUnvan.trim()
+        : (anlasma.aliciAd.trim().isNotEmpty
+            ? anlasma.aliciAd.trim()
+            : anlasma.ekipAdi);
+    final regularFont = await _fontYukle();
+    final boldFont = await _boldFontYukle();
+
+    final pdf = pw.Document();
+    final simdi = DateTime.now();
+    final tarihStr = DateFormat('dd.MM.yyyy HH:mm').format(simdi);
+    final kisaTarih = DateFormat('dd.MM.yyyy').format(simdi);
+    final sozlesmeNo =
+        'SZL-${simdi.year}${simdi.month.toString().padLeft(2, '0')}-${anlasma.id.hashCode.abs().toString().padLeft(5, '0').substring(0, 5)}';
+
+    final bool ekipSozlesmesiMi =
+        anlasma.anlasmaTuru == 'ekip_projeye' || anlasma.ekipKisiSayisi > 1;
+    final bool tedarikMi = anlasma.anlasmaTuru == 'tedarik_hizmet';
+    final bool noterli = anlasma.noterOnayliMi || anlasma.sozlesmeTipi == 'noter_onayli';
+
+    final String ustMevzuat = tedarikMi
+        ? '6098 SAYILI TÜRK BORÇLAR KANUNU & 6102 SAYILI TÜRK TİCARET KANUNU HÜKÜMLERİ GEREĞİNCE'
+        : (ekipSozlesmesiMi
+            ? '6098 SAYILI TÜRK BORÇLAR KANUNU (MADDE 470-486 ESER / İSTİSNA SÖZLEŞMESİ),\n4857 SAYILI İŞ KANUNU VE 6331 SAYILI İSG KANUNU HÜKÜMLERİ KAPSAMINDA'
+            : '4857 SAYILI İŞ KANUNU, 5510 SAYILI SGK KANUNU VE 6331 SAYILI İSG KANUNU KAPSAMINDA');
+
+    final String anaBaslik = tedarikMi
+        ? (noterli
+            ? 'NOTER ONAYLI ŞANTİYE MALZEME TEDARİK & EKİPMAN KİRALAMA SÖZLEŞMESİ'
+            : 'ŞANTİYE MALZEME TEDARİK VE İŞ MAKİNESİ KİRALAMA SÖZLEŞMESİ')
+        : (ekipSozlesmesiMi
+            ? (noterli
+                ? 'NOTER TASDİKLİ ALT YÜKLENİCİ (TAŞERON EKİP) GÖTÜRÜ & BİRİM FİYAT SÖZLEŞMESİ'
+                : 'ALT YÜKLENİCİ (TAŞERON / EKİP) İNŞAAT YAPIM VE HAKEDİŞ SÖZLEŞMESİ')
+            : (noterli
+                ? 'NOTER ONAYLI BELİRLİ SÜRELİ İNŞAAT USTA / İŞÇİ HİZMET SÖZLEŞMESİ'
+                : 'BELİRLİ SÜRELİ ŞANTİYE USTA / İŞÇİ İŞ VE PUANTAJ SÖZLEŞMESİ'));
+
+    final paraFmt = NumberFormat.currency(locale: 'tr_TR', symbol: 'TL', decimalDigits: 0);
+    final birimFiyatStr = paraFmt.format(anlasma.birimUcret);
+    final toplamTutarStr = paraFmt.format(anlasma.toplamTahminiTutar);
+    final avansStr = anlasma.avansTutari > 0 ? paraFmt.format(anlasma.avansTutari) : 'Avans Yok (0 TL)';
+    final odemeYontemMetni = SantiyePazarIlani.odemeYontemiBasligi(anlasma.odemeYontemi);
+    final periyotMetni = anlasma.odemePeriyodu == 'haftalik'
+        ? 'Haftalık Hakediş'
+        : (anlasma.odemePeriyodu == 'onbes_gunluk'
+            ? '15 Günlük Hakediş'
+            : (anlasma.odemePeriyodu == 'aylik' ? 'Aylık Hakediş / Maaş' : 'İş Bitimi Kesin Hakediş'));
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.symmetric(horizontal: 32, vertical: 28),
+        header: (pw.Context context) {
+          return pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              pw.Container(
+                padding: const pw.EdgeInsets.all(8),
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: PdfColors.blueGrey800, width: 1.2),
+                  borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+                  color: PdfColors.grey100,
+                ),
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          'ŞANTİYE PUANTAJ DEFTERİ • HUKUK VE SÖZLEŞME MERKEZİ',
+                          style: pw.TextStyle(font: boldFont, fontSize: 9.5, color: PdfColors.blueGrey900),
+                        ),
+                        pw.SizedBox(height: 2),
+                        pw.Text(
+                          'PROJE / ŞANTİYE: ${anlasma.santiyeAdi.toUpperCase()}',
+                          style: pw.TextStyle(font: boldFont, fontSize: 9, color: PdfColors.teal900),
+                        ),
+                      ],
+                    ),
+                    pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.end,
+                      children: [
+                        pw.Text(
+                          'SÖZLEŞME NO: $sozlesmeNo',
+                          style: pw.TextStyle(font: boldFont, fontSize: 8.5),
+                        ),
+                        pw.SizedBox(height: 2),
+                        pw.Text(
+                          'TARİH: $tarihStr',
+                          style: pw.TextStyle(font: regularFont, fontSize: 8),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              pw.SizedBox(height: 8),
+            ],
+          );
+        },
+        footer: (pw.Context context) {
+          return pw.Column(
+            children: [
+              pw.Divider(thickness: 0.5, color: PdfColors.grey400),
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text(
+                    'Sözleşme No: $sozlesmeNo • Taraflarca iki nüsha olarak tanzim ve imza edilmiştir.',
+                    style: pw.TextStyle(font: regularFont, fontSize: 7.5, color: PdfColors.grey700),
+                  ),
+                  pw.Text(
+                    'Sayfa ${context.pageNumber} / ${context.pagesCount}',
+                    style: pw.TextStyle(font: boldFont, fontSize: 7.5, color: PdfColors.grey800),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+        build: (pw.Context context) {
+          return [
+            // BAŞLIK BLOĞU
+            pw.Container(
+              padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+              decoration: const pw.BoxDecoration(
+                border: pw.Border(
+                  bottom: pw.BorderSide(color: PdfColors.teal800, width: 1.8),
+                  top: pw.BorderSide(color: PdfColors.teal800, width: 0.8),
+                ),
+              ),
+              child: pw.Column(
+                children: [
+                  pw.Text(
+                    ustMevzuat,
+                    textAlign: pw.TextAlign.center,
+                    style: pw.TextStyle(font: regularFont, fontSize: 7.2, color: PdfColors.grey800),
+                  ),
+                  pw.SizedBox(height: 3),
+                  pw.Text(
+                    anaBaslik,
+                    textAlign: pw.TextAlign.center,
+                    style: pw.TextStyle(font: boldFont, fontSize: 11.5, color: PdfColors.teal900),
+                  ),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 10),
+
+            // MADDE 1 - TARAFLAR TABLOSU
+            pw.Text(
+              'MADDE 1 - TARAFLAR VE KİMLİK / İLETİŞİM BİLGİLERİ',
+              style: pw.TextStyle(font: boldFont, fontSize: 9, color: PdfColors.blueGrey900),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.8),
+              children: [
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                  children: [
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.all(5),
+                      child: pw.Text(
+                        'İŞVEREN / ANA YÜKLENİCİ (MÜTEAHHİT / КАLFA)',
+                        style: pw.TextStyle(font: boldFont, fontSize: 8),
+                      ),
+                    ),
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.all(5),
+                      child: pw.Text(
+                        ekipSozlesmesiMi
+                            ? 'ALT YÜKLENİCİ (TAŞERON / EKİP BAŞI)'
+                            : 'YÜKLENİCİ (USTA / İŞÇİ / TEDARİKÇİ)',
+                        style: pw.TextStyle(font: boldFont, fontSize: 8),
+                      ),
+                    ),
+                  ],
+                ),
+                pw.TableRow(
+                  children: [
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.all(6),
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text('Ad Soyad / Ünvan: $isverenAd', style: pw.TextStyle(font: boldFont, fontSize: 8.2)),
+                          pw.SizedBox(height: 2),
+                          pw.Text(
+                            'T.C. Kimlik / Vergi No: ${anlasma.isverenTcVergiNo.isNotEmpty ? anlasma.isverenTcVergiNo : "......................................."}',
+                            style: pw.TextStyle(font: regularFont, fontSize: 8),
+                          ),
+                          pw.SizedBox(height: 2),
+                          pw.Text(
+                            'Telefon: ${isverenTelefon.isNotEmpty ? isverenTelefon : "......................................."}',
+                            style: pw.TextStyle(font: regularFont, fontSize: 8),
+                          ),
+                          pw.SizedBox(height: 2),
+                          pw.Text(
+                            'Şantiye Sahası: ${anlasma.santiyeAdi}${sehir != null && sehir.isNotEmpty ? " ($sehir)" : ""}',
+                            style: pw.TextStyle(font: regularFont, fontSize: 8),
+                          ),
+                        ],
+                      ),
+                    ),
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.all(6),
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text('Ad Soyad / Ünvan: $yukleniciAd', style: pw.TextStyle(font: boldFont, fontSize: 8.2)),
+                          pw.SizedBox(height: 2),
+                          pw.Text(
+                            'T.C. Kimlik / Vergi No: ${anlasma.yukleniciTcVergiNo.isNotEmpty ? anlasma.yukleniciTcVergiNo : "......................................."}',
+                            style: pw.TextStyle(font: regularFont, fontSize: 8),
+                          ),
+                          pw.SizedBox(height: 2),
+                          pw.Text(
+                            'Telefon: ${yukleniciTelefon.isNotEmpty ? yukleniciTelefon : "......................................."}',
+                            style: pw.TextStyle(font: regularFont, fontSize: 8),
+                          ),
+                          pw.SizedBox(height: 2),
+                          pw.Text(
+                            'Ekip / Görev Tanımı: ${anlasma.ekipAdi} (${anlasma.ekipKisiSayisi} Kişi)',
+                            style: pw.TextStyle(font: regularFont, fontSize: 8),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 10),
+
+            // MADDE 2 - İŞİN KAPSAMI, METRAJ VE BEDEL TABLOSU
+            pw.Text(
+              'MADDE 2 - SÖZLEŞMENİN KONUSU, METRAJ VE BİRİM FİYAT CETVELİ',
+              style: pw.TextStyle(font: boldFont, fontSize: 9, color: PdfColors.blueGrey900),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.8),
+              children: [
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                  children: [
+                    pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text('İŞ KOLU / BRANŞ', style: pw.TextStyle(font: boldFont, fontSize: 7.5))),
+                    pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text('EKİP / KADRO', style: pw.TextStyle(font: boldFont, fontSize: 7.5))),
+                    pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text('ANLAŞMA TİPİ', style: pw.TextStyle(font: boldFont, fontSize: 7.5))),
+                    pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text('MİKTAR / METRAJ', style: pw.TextStyle(font: boldFont, fontSize: 7.5))),
+                    pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text('BİRİM FİYAT', style: pw.TextStyle(font: boldFont, fontSize: 7.5))),
+                    pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text('TOPLAM BEDEL', style: pw.TextStyle(font: boldFont, fontSize: 7.5))),
+                  ],
+                ),
+                pw.TableRow(
+                  children: [
+                    pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text('${anlasma.brans}\n(${anlasma.ilanBaslik})', style: pw.TextStyle(font: regularFont, fontSize: 7.5))),
+                    pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text('${anlasma.ekipAdi}\n(${anlasma.ekipKisiSayisi} Kişi)', style: pw.TextStyle(font: boldFont, fontSize: 7.5))),
+                    pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text(SantiyePazarIlani.ucretTipiBasligi(anlasma.ucretTipi), style: pw.TextStyle(font: regularFont, fontSize: 7.5))),
+                    pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text('${anlasma.tahminiIsMiktari.toStringAsFixed(0)} ${anlasma.birimMetni}', style: pw.TextStyle(font: boldFont, fontSize: 7.5))),
+                    pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text('$birimFiyatStr / ${anlasma.birimMetni}', style: pw.TextStyle(font: boldFont, fontSize: 7.5))),
+                    pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text(toplamTutarStr, style: pw.TextStyle(font: boldFont, fontSize: 8, color: PdfColors.teal900))),
+                  ],
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 10),
+
+            // MADDE 3..7 SÖZLEŞME HÜKÜMLERİ KUTUSU
+            pw.Container(
+              padding: const pw.EdgeInsets.all(8),
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: PdfColors.grey400, width: 0.8),
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+                color: PdfColors.grey50,
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  _buildSozlesmeMaddeSatiri(
+                    boldFont: boldFont,
+                    regularFont: regularFont,
+                    baslik: 'MADDE 3 - ÖDEME, HAKEDİŞ VE AVANS ŞARTLARI:',
+                    icerik:
+                        'Ödeme Şekli: $odemeYontemMetni • Hakediş Periyodu: $periyotMetni • Başlangıç Avansı: $avansStr. '
+                        'Hakediş ödemeleri, şantiye şefi ve işveren vekilinin saha üzerinde yapacağı fiziki metraj ölçümü veya puantaj cetveli onayı sonrasında gerçekleştirilir. '
+                        'Verilen avanslar takip eden hakedişlerden mahsup edilir.',
+                  ),
+                  pw.SizedBox(height: 5),
+                  _buildSozlesmeMaddeSatiri(
+                    boldFont: boldFont,
+                    regularFont: regularFont,
+                    baslik: 'MADDE 4 - İŞİN SÜRESİ, TESLİM TARİHİ VE CEZAİ ŞARTLAR:',
+                    icerik:
+                        'İşe Başlama Tarihi: ${anlasma.isBaslangicTarihi.isNotEmpty ? anlasma.isBaslangicTarihi : kisaTarih} • '
+                        'İşin Süresi / Teslim Hedefi: ${anlasma.isSuresiVeyaTeslim}. '
+                        'Gecikme Cezası: ${anlasma.gecikmeCezasi}. '
+                        'İşçilik ve İmalat Kusur Garantisi: ${anlasma.garantiSuresi}. '
+                        'Mücbir sebepler (resmi makamlarca belgelenen ağır hava muhalefeti veya malzeme tedarik durması) dışında iş programına uyulması zorunludur.',
+                  ),
+                  pw.SizedBox(height: 5),
+                  _buildSozlesmeMaddeSatiri(
+                    boldFont: boldFont,
+                    regularFont: regularFont,
+                    baslik: 'MADDE 5 - SAHA OLANAKLARI, MALZEME VE EKİPMAN SORUMLULUĞU:',
+                    icerik:
+                        'Koğuş / Konaklama: ${anlasma.konaklamaVarMi ? "İşveren tarafından sağlanır" : "Yükleniciye aittir"} • '
+                        'Yemek: ${anlasma.yemekVarMi ? "İşveren tarafından sağlanır" : "Yükleniciye aittir"} • '
+                        'Ulaşım / Servis: ${anlasma.ulasimVarMi ? "Var" : "Yok"}. '
+                        'Malzeme ve El Aletleri: ${anlasma.malzemeAletSarti}',
+                  ),
+                  pw.SizedBox(height: 5),
+                  _buildSozlesmeMaddeSatiri(
+                    boldFont: boldFont,
+                    regularFont: regularFont,
+                    baslik: 'MADDE 6 - 6331 SAYILI İSG VE 5510 SAYILI SGK MEVZUATI YÜKÜMLÜLÜKLERİ:',
+                    icerik:
+                        '${anlasma.sgkVeIsgSarti} Yüklenici ve ekibindeki tüm çalışanlar şantiye sahasında baret, çelik burunlu S3 ayakkabı, emniyet kemeri ve KKD donanımlarını '
+                        'kesintisiz kullanmayı, sigortasız ve İSG eğitimsiz personel sahaya sokmamayı kabul ve taahhüt eder.',
+                  ),
+                  if (anlasma.ozelSartlar.trim().isNotEmpty) ...[
+                    pw.SizedBox(height: 5),
+                    _buildSozlesmeMaddeSatiri(
+                      boldFont: boldFont,
+                      regularFont: regularFont,
+                      baslik: 'MADDE 7 - TARAFLARIN KARŞILIKLI ÖZEL ŞARTLARI:',
+                      icerik: anlasma.ozelSartlar.trim(),
+                    ),
+                  ],
+                  pw.SizedBox(height: 5),
+                  _buildSozlesmeMaddeSatiri(
+                    boldFont: boldFont,
+                    regularFont: regularFont,
+                    baslik: 'YETKİLİ MAHKEME VE DELİL SÖZLEŞMESİ:',
+                    icerik:
+                        'İşbu sözleşmeden doğabilecek uyuşmazlıklarda Şantiye Puantaj Defteri dijital kayıtları, puantaj cetvelleri ve ıslak imzalı tutanaklar HMK m. 193 uyarınca kesin delil niteliğindedir.',
+                  ),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 12),
+
+            // İMZA KUTULARI
+            pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Expanded(
+                  child: pw.Container(
+                    padding: const pw.EdgeInsets.all(8),
+                    decoration: pw.BoxDecoration(
+                      border: pw.Border.all(color: PdfColors.grey700, width: 1.0),
+                      borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+                    ),
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text('İŞVEREN / MÜTEAHHİT / YETKİLİ', style: pw.TextStyle(font: boldFont, fontSize: 8)),
+                        pw.SizedBox(height: 3),
+                        pw.Text('Ad Soyad / Ünvan: $isverenAd', style: pw.TextStyle(font: boldFont, fontSize: 7.8)),
+                        pw.SizedBox(height: 2),
+                        pw.Text('T.C. / VKN: ${anlasma.isverenTcVergiNo.isNotEmpty ? anlasma.isverenTcVergiNo : "..............................."}', style: pw.TextStyle(font: regularFont, fontSize: 7.5)),
+                        pw.SizedBox(height: 22),
+                        pw.Text('Kaşe & Islak İmza: ...............................', style: pw.TextStyle(font: regularFont, fontSize: 7.5)),
+                      ],
+                    ),
+                  ),
+                ),
+                pw.SizedBox(width: 10),
+                pw.Expanded(
+                  child: pw.Container(
+                    padding: const pw.EdgeInsets.all(8),
+                    decoration: pw.BoxDecoration(
+                      border: pw.Border.all(color: PdfColors.grey700, width: 1.0),
+                      borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+                    ),
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          ekipSozlesmesiMi ? 'ALT YÜKLENİCİ / EKİP BAŞI' : 'YÜKLENİCİ / USTA / İŞÇİ',
+                          style: pw.TextStyle(font: boldFont, fontSize: 8),
+                        ),
+                        pw.SizedBox(height: 3),
+                        pw.Text('Ad Soyad / Ünvan: $yukleniciAd', style: pw.TextStyle(font: boldFont, fontSize: 7.8)),
+                        pw.SizedBox(height: 2),
+                        pw.Text('T.C. / VKN: ${anlasma.yukleniciTcVergiNo.isNotEmpty ? anlasma.yukleniciTcVergiNo : "..............................."}', style: pw.TextStyle(font: regularFont, fontSize: 7.5)),
+                        pw.SizedBox(height: 22),
+                        pw.Text('Islak İmza: .........................................', style: pw.TextStyle(font: regularFont, fontSize: 7.5)),
+                      ],
+                    ),
+                  ),
+                ),
+                pw.SizedBox(width: 10),
+                pw.Expanded(
+                  child: pw.Container(
+                    padding: const pw.EdgeInsets.all(8),
+                    decoration: pw.BoxDecoration(
+                      border: pw.Border.all(color: PdfColors.grey700, width: 1.0),
+                      borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+                    ),
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text('ŞANTİYE ŞEFİ / ŞAHİT ONAYI', style: pw.TextStyle(font: boldFont, fontSize: 8)),
+                        pw.SizedBox(height: 3),
+                        pw.Text('Ad Soyad: .........................................', style: pw.TextStyle(font: regularFont, fontSize: 7.8)),
+                        pw.SizedBox(height: 2),
+                        pw.Text('Görev: Şantiye Şefi / Kontrolör', style: pw.TextStyle(font: regularFont, fontSize: 7.5)),
+                        pw.SizedBox(height: 22),
+                        pw.Text('İmza: ................................................', style: pw.TextStyle(font: regularFont, fontSize: 7.5)),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            // NOTER TASDİK ŞERHİ ALANI (Noter Onaylı Seçildiyse)
+            if (noterli) ...[
+              pw.SizedBox(height: 10),
+              pw.Container(
+                padding: const pw.EdgeInsets.all(8),
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: PdfColors.red900, width: 1.1),
+                  borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+                  color: PdfColors.amber50,
+                ),
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Expanded(
+                      flex: 3,
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(
+                            'T.C. ........................................... NOTERLİĞİ DÜZENLEME VE TASDİK ŞERHİ',
+                            style: pw.TextStyle(font: boldFont, fontSize: 8.5, color: PdfColors.red900),
+                          ),
+                          pw.SizedBox(height: 3),
+                          pw.Text(
+                            'İşbu sözleşme altındaki imzaların kimlikleri ibraz edilen taraflara ait olduğu huzurumda beyan ve ikrar edilmiştir.\n'
+                            'Yevmiye No: ...........................   Tarih: ..... / ..... / ${simdi.year}',
+                            style: pw.TextStyle(font: regularFont, fontSize: 7.5, color: PdfColors.black),
+                          ),
+                        ],
+                      ),
+                    ),
+                    pw.SizedBox(width: 12),
+                    pw.Container(
+                      width: 120,
+                      height: 42,
+                      alignment: pw.Alignment.center,
+                      decoration: pw.BoxDecoration(
+                        border: pw.Border.all(color: PdfColors.grey600, width: 0.8),
+                        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+                      ),
+                      child: pw.Text(
+                        'RESMİ NOTER\nMÜHÜR & İMZA ALANI',
+                        textAlign: pw.TextAlign.center,
+                        style: pw.TextStyle(font: boldFont, fontSize: 7, color: PdfColors.grey700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ];
+        },
+      ),
+    );
+
+    final filename = 'RESMI_SOZLESME_${DateFormat('yyyyMMdd').format(simdi)}_$sozlesmeNo.pdf';
+    await Printing.layoutPdf(
+      onLayout: (PdfPageFormat format) async => pdf.save(),
+      name: filename,
+    );
+  }
+
+  static pw.Widget _buildSozlesmeMaddeSatiri({
+    required pw.Font boldFont,
+    required pw.Font regularFont,
+    required String baslik,
+    required String icerik,
+  }) {
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Text(
+          baslik,
+          style: pw.TextStyle(font: boldFont, fontSize: 8, color: PdfColors.teal900),
+        ),
+        pw.SizedBox(height: 1.5),
+        pw.Text(
+          icerik,
+          textAlign: pw.TextAlign.justify,
+          style: pw.TextStyle(font: regularFont, fontSize: 7.6, height: 1.3, color: PdfColors.black),
+        ),
+      ],
     );
   }
 }

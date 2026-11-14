@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../data/turkiye_il_ilce.dart';
+import '../format_yardimcisi.dart';
 import '../models/kullanici_saha_profili.dart';
 import '../tema_ayarlari.dart';
 
@@ -269,8 +271,11 @@ class SahaRolSeciciFormu extends StatelessWidget {
               context: context,
               controller: yevmiyeBeklentisiController!,
               label: 'Günlük Yevmiye / Ücret Beklentiniz (TL - Opsiyonel)',
-              icon: Icons.payments_outlined,
-              keyboardType: TextInputType.number,
+              icon: Icons.currency_lira_rounded,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: const [SayiFormatlayici()],
             ),
           ],
           if (hakkindaController != null) ...[
@@ -423,6 +428,7 @@ class SahaRolSeciciFormu extends StatelessWidget {
     required String label,
     required IconData icon,
     TextInputType? keyboardType,
+    List<TextInputFormatter>? inputFormatters,
     int maxLines = 1,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -433,6 +439,7 @@ class SahaRolSeciciFormu extends StatelessWidget {
       child: TextField(
         controller: controller,
         keyboardType: keyboardType,
+        inputFormatters: inputFormatters,
         maxLines: maxLines,
         style: TextStyle(
           fontSize: 14,

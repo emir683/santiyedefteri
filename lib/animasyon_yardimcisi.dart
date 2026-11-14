@@ -1,19 +1,150 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:page_transition/page_transition.dart';
 import 'format_yardimcisi.dart';
 
+export 'package:page_transition/page_transition.dart' show PageTransitionType;
+
 // ============================================
-// 1. SAYFA GEÇİŞ ANİMASYONU
+// 1. SAYFA GEÇİŞ ANİMASYONU (page_transition)
 // ============================================
 
-import 'package:flutter/cupertino.dart';
-
-/// iOS yerel geri kaydırma (interactive swipe-back) hareketini destekleyen sayfa geçişi
-class SayfaGecisi<T> extends CupertinoPageRoute<T> {
+/// `page_transition` paketi tabanlı, hem iOS yerel geri kaydırma (interactive swipe-back)
+/// hareketini hem de Shared-Axis / Fade+Slide / Scale / BottomToTop / Pop geçişlerini
+/// destekleyen gelişmiş sayfa geçiş sınıfı.
+class SayfaGecisi<T> extends PageTransition<T> {
   final Widget sayfa;
 
-  SayfaGecisi({required this.sayfa})
-    : super(builder: (context) => sayfa);
+  SayfaGecisi({
+    required this.sayfa,
+    PageTransitionType tip = PageTransitionType.rightToLeftWithFade,
+    Curve egri = Curves.easeOutCubic,
+    Duration sure = const Duration(milliseconds: 280),
+    Duration tersSure = const Duration(milliseconds: 240),
+    Alignment? hizalama,
+    Widget? mevcutSayfa,
+    bool iosGeriKaydirma = true,
+  }) : super(
+         child: sayfa,
+         childCurrent: mevcutSayfa,
+         type: tip,
+         curve: egri,
+         duration: sure,
+         reverseDuration: tersSure,
+         alignment: hizalama,
+         isIos: iosGeriKaydirma,
+         opaque: false,
+       );
+
+  /// Ortak Eksen (Shared Axis Horizontal) geçişi — sekme ve detay ekranları için
+  factory SayfaGecisi.ortakEksen({required Widget sayfa}) => SayfaGecisi<T>(
+    sayfa: sayfa,
+    tip: PageTransitionType.sharedAxisHorizontal,
+    iosGeriKaydirma: false,
+  );
+
+  /// Ortak Eksen Ölçekli (Shared Axis Scale) geçişi — kart/modül açılışları için
+  factory SayfaGecisi.olcekli({required Widget sayfa}) => SayfaGecisi<T>(
+    sayfa: sayfa,
+    tip: PageTransitionType.sharedAxisScale,
+    iosGeriKaydirma: false,
+  );
+
+  /// Aşağıdan Yukarıya (Bottom to Top) geçişi — form, rapor ve sözleşme ekranları için
+  factory SayfaGecisi.asagidanYukari({required Widget sayfa}) => SayfaGecisi<T>(
+    sayfa: sayfa,
+    tip: PageTransitionType.bottomToTop,
+    iosGeriKaydirma: false,
+  );
+
+  /// Derinlikli Pop (Right to Left Pop) geçişi — mevcut sayfayı geriye iterek açar
+  factory SayfaGecisi.derinlikliPop({
+    required Widget sayfa,
+    required Widget mevcutSayfa,
+  }) => SayfaGecisi<T>(
+    sayfa: sayfa,
+    mevcutSayfa: mevcutSayfa,
+    tip: PageTransitionType.rightToLeftPop,
+    iosGeriKaydirma: false,
+  );
+}
+
+/// Alt bar ve sekme geçişlerinde `IndexedStack` durumunu koruyarak,
+/// yalnızca sekme değiştiğinde BİR KERE çalışan Shared-Axis (Fade + Yönlü Kayma + Ölçek)
+/// sekme geçiş sarmalayıcısı.
+class SekmeGecisAnimasyonu extends StatefulWidget {
+  final int index;
+  final List<Widget> children;
+  final Duration duration;
+
+  const SekmeGecisAnimasyonu({
+    super.key,
+    required this.index,
+    required this.children,
+    this.duration = const Duration(milliseconds: 260),
+  });
+
+  @override
+  State<SekmeGecisAnimasyonu> createState() => _SekmeGecisAnimasyonuState();
+}
+
+class _SekmeGecisAnimasyonuState extends State<SekmeGecisAnimasyonu>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late Animation<double> _fadeAnim;
+  late Animation<Offset> _slideAnim;
+  late Animation<double> _scaleAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: widget.duration, value: 1.0);
+    _fadeAnim = const AlwaysStoppedAnimation<double>(1.0);
+    _slideAnim = const AlwaysStoppedAnimation<Offset>(Offset.zero);
+    _scaleAnim = const AlwaysStoppedAnimation<double>(1.0);
+  }
+
+  @override
+  void didUpdateWidget(covariant SekmeGecisAnimasyonu oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index != widget.index) {
+      final bool sagaDogru = widget.index > oldWidget.index;
+      final curved = CurvedAnimation(
+        parent: _ctrl,
+        curve: Curves.easeOutCubic,
+      );
+      _fadeAnim = Tween<double>(begin: 0.0, end: 1.0).animate(curved);
+      _slideAnim = Tween<Offset>(
+        begin: Offset(sagaDogru ? 0.045 : -0.045, 0.0),
+        end: Offset.zero,
+      ).animate(curved);
+      _scaleAnim = Tween<double>(begin: 0.985, end: 1.0).animate(curved);
+      _ctrl.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _fadeAnim,
+      child: SlideTransition(
+        position: _slideAnim,
+        child: ScaleTransition(
+          scale: _scaleAnim,
+          child: IndexedStack(
+            index: widget.index,
+            children: widget.children,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 // ============================================

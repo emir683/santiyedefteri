@@ -12,6 +12,7 @@ import 'models/kullanici_saha_profili.dart';
 import 'santiye_ekrani.dart';
 import 'widgets/floating_liquid_app_bar.dart';
 import 'widgets/glass_surface.dart';
+import 'widgets/saha_animasyonlu_ikonlar.dart';
 import 'tema_ayarlari.dart';
 
 class SantiyeVeIsciMerkeziEkrani extends StatefulWidget {
@@ -66,36 +67,33 @@ class _SantiyeVeIsciMerkeziEkraniState
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: FloatingLiquidAppBar(
-        title: _altSekme == 0 ? 'Şantiyeler' : 'İşçiler & Ekipler',
-        showHamburger: true,
-        showPrivacyButton: true,
-      ),
-      body: GlassPageSurface(
-        preferSoftLightBackground: true,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: IndexedStack(
-                index: _altSekme,
-                children: [
-                  SantiyeEkrani(
-                    teamId: widget.teamId,
-                    otomatikTurAktif: false,
-                  ),
-                  IsciEkrani(
-                    teamId: widget.teamId,
-                    otomatikTurAktif: false,
-                  ),
-                ],
-              ),
+    return GlassPageSurface(
+      preferSoftLightBackground: true,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: SekmeGecisAnimasyonu(
+              index: _altSekme,
+              children: [
+                SantiyeEkrani(
+                  teamId: widget.teamId,
+                  otomatikTurAktif: false,
+                  ustEkBosluk: 62.0,
+                ),
+                IsciEkrani(
+                  teamId: widget.teamId,
+                  otomatikTurAktif: false,
+                  ustEkBosluk: 62.0,
+                ),
+              ],
             ),
-            Positioned(
-              top: FloatingLiquidAppBar.topPadding(context, extra: 4),
-              left: 16,
-              right: 16,
+          ),
+          Positioned(
+            top: FloatingLiquidAppBar.topPadding(context, extra: 6),
+            left: 16,
+            right: 16,
+            child: Material(
+              color: Colors.transparent,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(20),
                 child: BackdropFilter(
@@ -109,7 +107,7 @@ class _SantiyeVeIsciMerkeziEkraniState
                           context: context,
                           index: 0,
                           label: 'Şantiyeler',
-                          icon: Icons.home_work_rounded,
+                          icon: Icons.apartment_rounded,
                           isDark: isDark,
                         ),
                         const SizedBox(width: 6),
@@ -126,8 +124,8 @@ class _SantiyeVeIsciMerkeziEkraniState
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -166,8 +164,8 @@ class _SantiyeVeIsciMerkeziEkraniState
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                icon,
+              SahaAnimasyonluIkon(
+                icon: icon,
                 size: 15,
                 color:
                     secili
@@ -742,6 +740,7 @@ class SantiyeEkipYardimcisi {
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
+                          inputFormatters: const [SayiFormatlayici()],
                           decoration: InputDecoration(
                             labelText: ekip.anlasmaTipi == 'gunluk'
                                 ? 'Çalışılan Gün Sayısı (Örn: 1 veya 0.5)'
@@ -791,11 +790,7 @@ class SantiyeEkipYardimcisi {
                           style: TextStyle(fontWeight: FontWeight.w800),
                         ),
                         onPressed: () async {
-                          final miktar =
-                              double.tryParse(
-                                miktarCtrl.text.replaceAll(',', '.').trim(),
-                              ) ??
-                              0;
+                          final miktar = Formatlayici.parse(miktarCtrl.text);
                           if (miktar <= 0) return;
                           await servisi.santiyeOzelEkibiHakedisVeyaPuantajGir(
                             teamId: teamId,
@@ -878,8 +873,13 @@ class SantiyeEkipYardimcisi {
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
+                          inputFormatters: const [SayiFormatlayici()],
                           decoration: InputDecoration(
                             labelText: 'Ödenen Tutar (₺)',
+                            prefixIcon: const Icon(
+                              Icons.currency_lira_rounded,
+                              size: 18,
+                            ),
                             border: InputBorder.none,
                           ),
                         ),
@@ -915,11 +915,7 @@ class SantiyeEkipYardimcisi {
                           style: TextStyle(fontWeight: FontWeight.w800),
                         ),
                         onPressed: () async {
-                          final tutar =
-                              double.tryParse(
-                                tutarCtrl.text.replaceAll(',', '.').trim(),
-                              ) ??
-                              0;
+                          final tutar = Formatlayici.parse(tutarCtrl.text);
                           if (tutar <= 0) return;
                           await servisi.santiyeOzelEkibiOdemeGir(
                             teamId: teamId,
@@ -1111,6 +1107,9 @@ class SantiyeEkipYardimcisi {
                                   child: TextField(
                                     controller: kisiSayisiCtrl,
                                     keyboardType: TextInputType.number,
+                                    inputFormatters: const [
+                                      SayiFormatlayici(ondalikIzinli: false),
+                                    ],
                                     decoration: InputDecoration(
                                       labelText: 'Kişi',
                                       border: InputBorder.none,
@@ -1170,7 +1169,12 @@ class SantiyeEkipYardimcisi {
                                         const TextInputType.numberWithOptions(
                                           decimal: true,
                                         ),
+                                    inputFormatters: const [SayiFormatlayici()],
                                     decoration: InputDecoration(
+                                      prefixIcon: const Icon(
+                                        Icons.currency_lira_rounded,
+                                        size: 18,
+                                      ),
                                       labelText:
                                           seciliAnlasmaTipi == 'metrekare'
                                               ? 'Birim (₺/m²)'
@@ -1197,6 +1201,9 @@ class SantiyeEkipYardimcisi {
                                           const TextInputType.numberWithOptions(
                                             decimal: true,
                                           ),
+                                      inputFormatters: const [
+                                        SayiFormatlayici(),
+                                      ],
                                       decoration: InputDecoration(
                                         labelText:
                                             seciliAnlasmaTipi == 'metrekare'
@@ -1230,24 +1237,21 @@ class SantiyeEkipYardimcisi {
                                   ekipAdiCtrl.text.trim().isEmpty
                                       ? seciliBrans
                                       : ekipAdiCtrl.text.trim();
-                              final ucret =
-                                  double.tryParse(
-                                    birimUcretCtrl.text
-                                        .replaceAll(',', '.')
-                                        .trim(),
-                                  ) ??
-                                  0;
+                              final ucret = Formatlayici.parse(
+                                birimUcretCtrl.text,
+                              );
                               final miktar =
                                   seciliAnlasmaTipi == 'goturu'
                                       ? 100.0
-                                      : (double.tryParse(
-                                            toplamMiktarCtrl.text
-                                                .replaceAll(',', '.')
-                                                .trim(),
+                                      : (Formatlayici.tryParse(
+                                            toplamMiktarCtrl.text,
                                           ) ??
                                           100.0);
                               final kisi =
-                                  int.tryParse(kisiSayisiCtrl.text.trim()) ?? 1;
+                                  Formatlayici.intTryParse(
+                                    kisiSayisiCtrl.text,
+                                  ) ??
+                                  1;
 
                               final yeniEkip = SantiyeOzelEkibi(
                                 id: '',

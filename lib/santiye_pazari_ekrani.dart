@@ -16,7 +16,13 @@ import 'widgets/glass_surface.dart';
 import 'kufur_filtre_servisi.dart';
 import 'pazar_foto_servisi.dart';
 import 'kullanici_ilan_limit_servisi.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'services/saha_pdf_servisi.dart';
+import 'tur_servisi.dart';
+import 'widgets/interactive_tour/interactive_tour_model.dart';
+import 'widgets/interactive_tour/interactive_tour_overlay.dart';
 import 'widgets/mesleki_kimlik_kalkani.dart';
+import 'widgets/saha_animasyonlu_ikonlar.dart';
 
 class SantiyePazariEkrani extends StatefulWidget {
   final String teamId;
@@ -38,7 +44,8 @@ class SantiyePazariEkrani extends StatefulWidget {
   State<SantiyePazariEkrani> createState() => _SantiyePazariEkraniState();
 }
 
-class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
+class _SantiyePazariEkraniState extends State<SantiyePazariEkrani>
+    with SingleTickerProviderStateMixin {
   Color get _themePrimary => AppTheme.primary(context);
   Color get _themeAccent => AppTheme.accent(context);
   Color get _themeContrastIcon => AppTheme.contrastIcon(context);
@@ -69,11 +76,216 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
   // Lokal favori önbelleği (anlık UI yanıtı için)
   final Set<String> _yerelFavoriler = {};
 
+  // İnteraktif Tur Rehberi
+  final GlobalKey _pazarSekmeKey = GlobalKey();
+  final GlobalKey _pazarAramaKey = GlobalKey();
+  final GlobalKey _demoIlanKey = GlobalKey();
+  final GlobalKey _ilanVerFabKey = GlobalKey();
+  bool _turAktif = false;
+  bool _pazarDogrulandiMi = false;
+  bool _turKontrolEdildi = false;
+  late AnimationController _demoAnimController;
+  late Animation<double> _demoFadeAnim;
+  late Animation<Offset> _demoSlideAnim;
+
   @override
   void initState() {
     super.initState();
     _seciliSekme = widget.baslangicSekmesi.clamp(0, 1);
     _profilAltSekme = widget.baslangicProfilAltSekmesi.clamp(0, 5);
+    _demoAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
+    _demoFadeAnim = CurvedAnimation(
+      parent: _demoAnimController,
+      curve: Curves.easeOutCubic,
+    );
+    _demoSlideAnim = Tween<Offset>(
+      begin: const Offset(0, -0.06),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(parent: _demoAnimController, curve: Curves.easeOutCubic),
+    );
+  }
+
+  Future<void> _turKontrol() async {
+    if (!_pazarDogrulandiMi) return;
+    final gosterildi = await TurServisi.pazarTurGosterildiMi();
+    if (!gosterildi && mounted && _pazarDogrulandiMi) {
+      await Future.delayed(const Duration(milliseconds: 500));
+      if (mounted && _pazarDogrulandiMi) _turBaslat();
+    }
+  }
+
+  void _turBaslat({bool manuel = false}) {
+    if (!_pazarDogrulandiMi) return;
+    setState(() {
+      _seciliSekme = 0;
+      _turAktif = true;
+    });
+    _demoAnimController.forward(from: 0.0);
+  }
+
+  Future<void> _turBitir() async {
+    await _demoAnimController.reverse();
+    if (mounted) {
+      setState(() => _turAktif = false);
+      await TurServisi.pazarTurGosterildiOlarakIsaretle();
+    }
+  }
+
+  List<TourStep> _buildTourSteps() {
+    return [
+      TourStep(
+        id: 'pazar_giris',
+        title: 'Şantiye Pazarı & Vitrin 🤝',
+        description:
+            'Müteahhitler ekip ve taşeron bulabilir, kalfa/ustalar iş ilanlarına teklif verebilir, firmalar ise referans vitrinlerini sergileyebilir.',
+        icon: Icons.storefront_rounded,
+      ),
+      TourStep(
+        id: 'pazar_sekmeler',
+        title: 'Pazar İlanları & Profilim',
+        description:
+            'Pazar İlanları ile tüm aktif ilanları inceleyin; Profilim & İlanlarım sekmesinden mesajlarınızı, tekliflerinizi, portföyünüzü ve referanslarınızı yönetin.',
+        icon: Icons.swap_horiz_rounded,
+        targetKey: _pazarSekmeKey,
+        targetBorderRadius: 18,
+      ),
+      TourStep(
+        id: 'pazar_arama',
+        title: 'Akıllı Arama & İlan Alarmı',
+        description:
+            'İş kolu, şehir veya anahtar kelimeyle arama yapın. Sağdaki zil ikonundan kriterlerinize uygun yeni ilanlarda anında bildirim alarmı kurabilirsiniz.',
+        icon: Icons.search_rounded,
+        targetKey: _pazarAramaKey,
+        targetBorderRadius: 18,
+      ),
+      TourStep(
+        id: 'pazar_demo_ilan',
+        title: 'Örnek İlan, Teklif & Noter PDF',
+        description:
+            'Her ilanda işveren rolü, bütçe/ücret tipi, proje detayı, direkt teklif gönderme, anlaşma sonrası ekibe otomatik aktarım ve Noter Onaylı Sözleşme PDF oluşturma özellikleri yer alır.',
+        icon: Icons.description_outlined,
+        targetKey: _demoIlanKey,
+        targetBorderRadius: 18,
+      ),
+      TourStep(
+        id: 'pazar_ilan_ac',
+        title: 'Hızlı İlan Yayınla',
+        description:
+            'Buraya dokunarak müteahhit iş ilanı, usta/ekip iş arayışı veya firma tanıtım vitrini ilanınızı birkaç adımda yayınlayın.',
+        icon: Icons.add_business_rounded,
+        targetKey: _ilanVerFabKey,
+        targetBorderRadius: 28,
+      ),
+    ];
+  }
+
+  Widget _buildDemoIlanKarti(BuildContext context, bool isDark) {
+    return FadeTransition(
+      opacity: _demoFadeAnim,
+      child: SlideTransition(
+        position: _demoSlideAnim,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: KeyedSubtree(
+            key: _demoIlanKey,
+            child: PanelGlassWidgets.buildCard(
+              context: context,
+              padding: const EdgeInsets.all(14),
+              child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2DD4BF).withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: const Color(0xFF2DD4BF).withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: const Text(
+                        'DEMO İLAN ÖRNEĞİ',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF2DD4BF),
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF59E0B).withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        'Noter Sözleşmesi PDF',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFF59E0B),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Kaba İnşaat Kalıp & Demir Ekibi Aranıyor',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: isDark ? Colors.white : const Color(0xFF102A43),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'İstanbul / Başakşehir • Konut Projesi • 450.000 ₺ (Götürü)',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? Colors.white70 : Colors.black54,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.verified_rounded,
+                      size: 14,
+                      color: const Color(0xFF22C55E),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Anlaşma sonrası ekibi tek tuşla şantiyeye aktar',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: isDark ? Colors.white60 : Colors.black54,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -93,6 +305,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
 
   @override
   void dispose() {
+    _demoAnimController.dispose();
     _aramaCtrl.dispose();
     super.dispose();
   }
@@ -218,53 +431,67 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
           'https://images.unsplash.com/photo-1581094794329-c8112a89af12?w=800',
         ],
         aciklama:
-            '4.500 m² alçı ve kara sıva işi için donanımlı ekip aranıyor. Şantiyede koğuş, 3 öğün sıcak yemek ve haftalık düzenli hakediş mevcuttur.',
+            '4.500 m² alçı ve kara sıva işi için donanımlı ekip aranıyor. Noter onaylı taşeron sözleşmesi yapılır. Şantiyede koğuş, 3 öğün sıcak yemek ve haftalık düzenli hakediş mevcuttur.',
         telefon: '0532 000 00 00',
         tarih: now.subtract(const Duration(hours: 2)),
         acilMi: true,
         goruntulenmeSayisi: 142,
         favoriSayisi: 19,
+        ilanVerenHarfRolu: 'muteahhit_proje',
+        bagliSantiyeAdi: 'Başakşehir Kuzey Park Konutları',
+        isSuresi: '45 İş Günü',
+        yapiDetayi: '2 Blok 12 Kat • 48 Daire',
+        odemeYontemi: 'hakedis_fatura',
+        sozlesmeTipi: 'noter_onayli',
+        faturaGerekliMi: true,
+        teminatKesintisiVarMi: true,
       ),
       SantiyePazarIlani(
         id: 'seed_ilan_2',
-        olusturanUid: 'seed_muteahhit_2',
-        olusturanAd: 'Anadolu Konut İnşaat',
-        kullaniciTipi: KullaniciRolu.muteahhit,
+        olusturanUid: 'seed_kalfa_1',
+        olusturanAd: 'Kalfa Hasan Çelik (Kalıp & Demir Ekibi)',
+        kullaniciTipi: KullaniciRolu.taseronKalfa,
         ilanKategorisi: 'is_ilani',
-        kategoriKodu: 'duz_isci',
-        projeTipi: 'ticari',
+        kategoriKodu: 'kalip',
+        projeTipi: 'konut',
         sgkDurumu: 'sgk_yapilacak',
-        arananSeviye: 'normal_isci',
+        arananSeviye: 'usta',
         ucretTipi: 'gunluk',
-        ucretTutari: 1850,
-        tahminiMetrajVeyaGun: 'Sürekli / 6 Ay',
-        ekipKisiSayisi: 5,
+        ucretTutari: 2600,
+        tahminiMetrajVeyaGun: '4 Ay Süreli Şantiye',
+        ekipKisiSayisi: 3,
         konaklamaVarMi: true,
         yemekVarMi: true,
         ulasimServisVarMi: true,
         isgKkdSaglanacakMi: true,
         fazlaMesaiVarMi: true,
-        odemePeriyodu: 'aylik',
+        odemePeriyodu: 'haftalik',
+        avansImkaniVarMi: true,
+        deneyimYili: '3-5 Yıl',
         baslamaTarihiTipi: 'hemen',
-        baslik: 'Şantiye Saha Temizliği ve Malzeme Taşıma İçin Normal İşçi',
-        brans: 'Genel Şantiye Düz İşçisi',
-        seviye: 'Düz İşçi / Yevmiyeli',
+        baslik: 'Çankaya Şantiyemizdeki Kalıp Ekibimize 3 Usta Aranıyor',
+        brans: 'Sadece Kalıp (Ahşap & Çelik)',
+        seviye: 'Kıdemli Usta / Kalfa',
         sehir: 'Ankara',
         ilce: 'Çankaya',
-        sirketAdi: 'Anadolu Konut İnşaat',
-        kapasiteVeyaUcret: '1.850 ₺/Gün',
-        webSitesi: 'https://anadolukonut.com',
+        sirketAdi: 'Çelik Kaba Yapı Ekibi',
+        kapasiteVeyaUcret: '2.600 ₺/Gün',
         fotograflar: const [
           'https://images.unsplash.com/photo-1503387762-592deb58ef4e?w=800',
           'https://images.unsplash.com/photo-1590381105924-c72589b9ef3f?w=800',
         ],
         aciklama:
-            'Şantiye bünyesinde malzeme sevkiyatı ve kat temizliklerinde çalışacak düz işçiler aranıyor. SGK girişi, öğle yemeği ve şantiye servisi mevcuttur.',
+            'Devam eden 120 dairelik şantiyemizde mevcut 9 kişilik kalıp ekibimize hemen işbaşı yapacak 3 usta arıyoruz. Haftalık net ödeme + Cuma günleri avans verilir.',
         telefon: '0533 111 22 33',
         tarih: now.subtract(const Duration(hours: 5)),
-        acilMi: false,
-        goruntulenmeSayisi: 89,
-        favoriSayisi: 8,
+        acilMi: true,
+        goruntulenmeSayisi: 118,
+        favoriSayisi: 14,
+        ilanVerenHarfRolu: 'kalfa_ekip',
+        bagliSantiyeAdi: 'Çankaya Vadi Konakları',
+        isSuresi: '120 Gün',
+        mesaiPolitikasi: 'Mesai Saati %50 Zamlı • Pazar Çift Yevmiye',
+        sozlesmeTipi: 'santiye_protokolu',
       ),
       SantiyePazarIlani(
         id: 'seed_ilan_3',
@@ -307,6 +534,11 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
         acilMi: true,
         goruntulenmeSayisi: 215,
         favoriSayisi: 27,
+        ilanVerenHarfRolu: 'muteahhit_proje',
+        bagliSantiyeAdi: 'Bornova Panorama Evleri',
+        isSuresi: '60 İş Günü',
+        yapiDetayi: '3 Blok 8 Kat • Tünel & Konvansiyonel Kalıp',
+        sozlesmeTipi: 'noter_onayli',
       ),
       SantiyePazarIlani(
         id: 'seed_ilan_4',
@@ -318,8 +550,8 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
         projeTipi: 'fabrika',
         sgkDurumu: 'sgk_yapilacak',
         arananSeviye: 'ekip',
-        ucretTipi: 'goturu',
-        ucretTutari: 650000,
+        ucretTipi: 'ton',
+        ucretTutari: 3200,
         tahminiMetrajVeyaGun: '240 Ton Demir',
         ekipKisiSayisi: 6,
         konaklamaVarMi: true,
@@ -331,19 +563,24 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
         sehir: 'Kocaeli',
         ilce: 'Gebze',
         sirketAdi: 'Başkent Endüstriyel Yapı',
-        kapasiteVeyaUcret: '650.000 ₺ Toplam',
+        kapasiteVeyaUcret: '3.200 ₺/Ton',
         webSitesi: 'https://baskentyapi.com',
         fotograflar: const [
           'https://images.unsplash.com/photo-1578575437130-527eed3abbec?w=800',
           'https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=800',
         ],
         aciklama:
-            '240 ton donatı demiri büküm ve bağlama işi için sadece demir ustalarından oluşan ekip arıyoruz.',
+            '240 ton donatı demiri büküm ve bağlama işi için sadece demir ustalarından oluşan MYK belgeli ekip arıyoruz.',
         telefon: '0536 777 88 99',
         tarih: now.subtract(const Duration(hours: 12)),
         acilMi: true,
         goruntulenmeSayisi: 174,
         favoriSayisi: 22,
+        ilanVerenHarfRolu: 'muteahhit_proje',
+        bagliSantiyeAdi: 'Gebze OSB Lojistik Fabrikası',
+        isSuresi: '30 İş Günü',
+        yapiDetayi: 'Endüstriyel Fabrika Radye Temel & Prefabrik Soket',
+        sozlesmeTipi: 'resmi_taseron',
       ),
       SantiyePazarIlani(
         id: 'seed_ilan_5',
@@ -355,19 +592,19 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
         arananSeviye: 'ekip',
         ucretTipi: 'metrekare',
         ucretTutari: 440,
-        tahminiMetrajVeyaGun: 'Aylık 3.500 m²',
+        tahminiMetrajVeyaGun: 'Aylık 3.500 m² Kapasite',
         ekipKisiSayisi: 7,
         konaklamaVarMi: true,
         yemekVarMi: false,
         aletEkipmanDurumu: 'ustadan',
-        deneyimYili: '10+ Yıl',
+        deneyimYili: '10+ Yıl Başusta',
         belgeGerekliMi: true,
-        baslik: '7 Kişilik Tecrübeli Kalıp & Demir Ekibi Boşta',
+        baslik: '7 Kişilik MYK Belgeli Kalıp & Demir Ekibi (Hemen Boşta)',
         brans: 'Kalıp & Demir (Birlikte)',
         seviye: 'Ekip Başı',
         sehir: 'Bursa',
         ilce: 'Nilüfer',
-        sirketAdi: '',
+        sirketAdi: 'Demir Kaba Yapı Ekibi',
         kapasiteVeyaUcret: '440 ₺/m²',
         webSitesi: 'https://mehmetustaekibi.com',
         fotograflar: const [
@@ -376,12 +613,27 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
           'https://images.unsplash.com/photo-1517581177682-a085bb7ffb15?w=800',
         ],
         aciklama:
-            'Kendi el aletlerimiz, vibratör ve lazer hizalamamızla anahtar teslim kaba yapı kalıp ve demir işi alıyoruz.',
+            'Kendi el aletlerimiz, vibratör ve lazer hizalamamızla anahtar teslim kaba yapı kalıp ve demir işi alıyoruz. Noter sözleşmeli projelere şehir dışına gelebiliriz.',
         telefon: '0544 222 33 44',
         tarih: now.subtract(const Duration(days: 1)),
         acilMi: true,
         goruntulenmeSayisi: 310,
         favoriSayisi: 45,
+        ilanVerenHarfRolu: 'bireysel_usta',
+        ekipKadroDetayi: '1 Ekip Başı Kalfa, 4 Kalıp Ustası, 2 Demir Ustası',
+        musaitlikDurumu: 'hemen_bosta',
+        sehirDisinaGiderMi: true,
+        ekipmanListesi: const [
+          'Lazer Hizalama & Nivo',
+          'Hilti & Kırıcı Delici Seti',
+          'Kendi El Aletleri Tam',
+          'Kendi Aracı / Kamyoneti Var',
+        ],
+        sertifikalar: const [
+          'MYK Mesleki Yeterlilik Belgesi',
+          'İSG Yüksekte Çalışma Belgesi',
+          'SGK Girişine Uygun',
+        ],
       ),
       SantiyePazarIlani(
         id: 'seed_ilan_6',
@@ -417,6 +669,14 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
         acilMi: false,
         goruntulenmeSayisi: 420,
         favoriSayisi: 61,
+        ilanVerenHarfRolu: 'reklam_firma',
+        firmaTuru: 'iskele_kalip_kiralama',
+        hizmetBolgesi: 'Tüm Türkiye',
+        kurumsalFaturaVarMi: true,
+        kampanyaBilgisi:
+            '5.000 m² üzeri 3 aylık kiralamalarda nakliye ücretsiz + %10 iskonto',
+        fiyatListesiOzeti:
+            'Flanşlı Güvenlikli İskele Kira: 45 ₺/m²/Ay • Kurulum+Söküm: 95 ₺/m²',
       ),
     ];
   }
@@ -1203,12 +1463,16 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                 color: Colors.amber.shade800,
                               ),
                               const SizedBox(width: 6),
-                              Text(
-                                'Bu ilan vitrinde Öne Çıkarılmıştır',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.amber.shade900,
+                              Expanded(
+                                child: Text(
+                                  'Bu ilan vitrinde Öne Çıkarılmıştır',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.amber.shade900,
+                                  ),
                                 ),
                               ),
                             ],
@@ -1540,12 +1804,14 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                               label: 'Miktar: ${ilan.tahminiMetrajVeyaGun}',
                               color: const Color(0xFF0E7490),
                             ),
-                          _buildDetayRozet(
-                            icon: Icons.groups_rounded,
-                            label: '${ilan.ekipKisiSayisi} Kişi',
-                            color: _themeContrastIcon,
-                          ),
-                          if (ilan.projeTipi.isNotEmpty)
+                          if (ilan.ilanKategorisi != 'sirket_vitrini')
+                            _buildDetayRozet(
+                              icon: Icons.groups_rounded,
+                              label: '${ilan.ekipKisiSayisi} Kişi',
+                              color: _themeContrastIcon,
+                            ),
+                          if (ilan.projeTipi.isNotEmpty &&
+                              ilan.ilanKategorisi != 'sirket_vitrini')
                             _buildDetayRozet(
                               icon: Icons.apartment_rounded,
                               label: SantiyePazarIlani.projeTipiBasligi(
@@ -1553,97 +1819,373 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                               ),
                               color: const Color(0xFF0E7490),
                             ),
+                          if (ilan.bagliSantiyeAdi.isNotEmpty)
+                            _buildDetayRozet(
+                              icon: Icons.domain_verification_rounded,
+                              label: 'Proje: ${ilan.bagliSantiyeAdi}',
+                              color: const Color(0xFF0F7C86),
+                            ),
+                          if (ilan.isSuresi.isNotEmpty)
+                            _buildDetayRozet(
+                              icon: Icons.timer_outlined,
+                              label: 'Süre: ${ilan.isSuresi}',
+                              color: const Color(0xFF0E7490),
+                            ),
+                          if (ilan.sozlesmeTipi.isNotEmpty)
+                            _buildDetayRozet(
+                              icon: Icons.gavel_rounded,
+                              label: SantiyePazarIlani.sozlesmeTipiBasligi(
+                                ilan.sozlesmeTipi,
+                              ),
+                              color:
+                                  ilan.sozlesmeTipi == 'noter_onayli'
+                                      ? const Color(0xFFB45309)
+                                      : const Color(0xFF0F7C86),
+                            ),
+                          if (ilan.ilanKategorisi == 'usta_ekip')
+                            _buildDetayRozet(
+                              icon: Icons.event_available_rounded,
+                              label: SantiyePazarIlani.musaitlikDurumuBasligi(
+                                ilan.musaitlikDurumu,
+                              ),
+                              color: const Color(0xFF10B981),
+                            ),
+                          if (ilan.sehirDisinaGiderMi)
+                            _buildDetayRozet(
+                              icon: Icons.flight_takeoff_rounded,
+                              label: 'Şehir Dışına Gider',
+                              color: const Color(0xFF6366F1),
+                            ),
                         ],
                       ),
                       const SizedBox(height: 12),
 
-                      // Şantiye Şartları & İmkanlar
-                      Text(
-                        'Şantiye Şartları & İmkanlar',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                          color: _themeContrastIcon,
+                      // FİRMA / TEDARİKÇİ VİTRİN ÖZEL BÖLÜMÜ
+                      if (ilan.ilanKategorisi == 'sirket_vitrini' ||
+                          ilan.ilanVerenHarfRolu == 'reklam_firma') ...[
+                        Text(
+                          'Kurumsal Hizmet & Tedarik Bilgileri',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: _themeContrastIcon,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      PanelGlassWidgets.buildInset(
-                        context: ctx,
-                        padding: const EdgeInsets.all(10),
-                        child: Wrap(
-                          spacing: 12,
-                          runSpacing: 8,
-                          children: [
-                            _buildSartItem(
-                              icon: Icons.hotel_rounded,
-                              label: 'Koğuş / Kalacak Yer',
-                              value: ilan.konaklamaVarMi ? 'Var' : 'Yok',
-                              positive: ilan.konaklamaVarMi,
-                            ),
-                            _buildSartItem(
-                              icon: Icons.restaurant_rounded,
-                              label: 'Yemek Durumu',
-                              value:
-                                  ilan.yemekVarMi
-                                      ? 'Yemek Dahil'
-                                      : 'Kendisine Ait',
-                              positive: ilan.yemekVarMi,
-                            ),
-                            _buildSartItem(
-                              icon: Icons.directions_bus_rounded,
-                              label: 'Servis / Ulaşım',
-                              value:
-                                  ilan.ulasimServisVarMi ? 'Servis Var' : 'Yok',
-                              positive: ilan.ulasimServisVarMi,
-                            ),
-                            _buildSartItem(
-                              icon: Icons.verified_user_rounded,
-                              label: 'Sigorta / SGK',
-                              value: SantiyePazarIlani.sgkDurumBasligi(
-                                ilan.sgkDurumu,
+                        const SizedBox(height: 6),
+                        PanelGlassWidgets.buildInset(
+                          context: ctx,
+                          padding: const EdgeInsets.all(10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: 12,
+                                runSpacing: 8,
+                                children: [
+                                  _buildSartItem(
+                                    icon: Icons.business_rounded,
+                                    label: 'Firma Faaliyet Türü',
+                                    value: SantiyePazarIlani.firmaTuruBasligi(
+                                      ilan.firmaTuru,
+                                    ),
+                                    positive: true,
+                                  ),
+                                  if (ilan.hizmetBolgesi.isNotEmpty)
+                                    _buildSartItem(
+                                      icon: Icons.map_rounded,
+                                      label: 'Hizmet Bölgesi',
+                                      value: ilan.hizmetBolgesi,
+                                      positive: true,
+                                    ),
+                                  _buildSartItem(
+                                    icon: Icons.receipt_long_rounded,
+                                    label: 'Kurumsal Fatura',
+                                    value:
+                                        ilan.kurumsalFaturaVarMi
+                                            ? 'Faturalı / Resmi'
+                                            : 'Bireysel',
+                                    positive: ilan.kurumsalFaturaVarMi,
+                                  ),
+                                  if (ilan.tahminiMetrajVeyaGun.isNotEmpty)
+                                    _buildSartItem(
+                                      icon: Icons.inventory_2_rounded,
+                                      label: 'Stok / Kapasite',
+                                      value: ilan.tahminiMetrajVeyaGun,
+                                      positive: true,
+                                    ),
+                                ],
                               ),
-                              positive: true,
-                            ),
-                            _buildSartItem(
-                              icon: Icons.health_and_safety_rounded,
-                              label: 'İSG & KKD Ekipmanı',
-                              value:
-                                  ilan.isgKkdSaglanacakMi
-                                      ? 'Şantiyeden Verilir'
-                                      : 'Usta Getirir',
-                              positive: ilan.isgKkdSaglanacakMi,
-                            ),
-                            _buildSartItem(
-                              icon: Icons.construction_rounded,
-                              label: 'Takım & Aletler',
-                              value:
-                                  ilan.aletEkipmanDurumu == 'santiyeden'
-                                      ? 'Şantiyeden'
-                                      : 'Usta Kendisi Getirir',
-                              positive: true,
-                            ),
-                            _buildSartItem(
-                              icon: Icons.account_balance_wallet_rounded,
-                              label: 'Hakediş & Ödeme',
-                              value:
-                                  ilan.odemePeriyodu == 'haftalik'
-                                      ? 'Haftalık Hakediş'
-                                      : (ilan.odemePeriyodu == 'onbes_gunluk'
-                                          ? '15 Günlük'
-                                          : 'Aylık'),
-                              positive: true,
-                            ),
-                            if (ilan.fazlaMesaiVarMi)
+                              if (ilan.kampanyaBilgisi.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.amber.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.local_offer_rounded,
+                                        size: 15,
+                                        color: Colors.amber.shade800,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          'Kampanya: ${ilan.kampanyaBilgisi}',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                            color:
+                                                isDark
+                                                    ? Colors.amber.shade200
+                                                    : Colors.amber.shade900,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              if (ilan.fiyatListesiOzeti.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Birim Fiyat / Kiralama Özeti: ${ilan.fiyatListesiOzeti}',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color:
+                                        isDark
+                                            ? Colors.white70
+                                            : Colors.black87,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ] else ...[
+                        // Şantiye Şartları, Sözleşme & İmkanlar
+                        Text(
+                          'Şantiye Şartları, Sözleşme & İmkanlar',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: _themeContrastIcon,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        PanelGlassWidgets.buildInset(
+                          context: ctx,
+                          padding: const EdgeInsets.all(10),
+                          child: Wrap(
+                            spacing: 12,
+                            runSpacing: 8,
+                            children: [
+                              if (ilan.yapiDetayi.isNotEmpty)
+                                _buildSartItem(
+                                  icon: Icons.domain_rounded,
+                                  label: 'Yapı / Kat Detayı',
+                                  value: ilan.yapiDetayi,
+                                  positive: true,
+                                ),
                               _buildSartItem(
-                                icon: Icons.access_time_filled_rounded,
-                                label: 'Fazla Mesai',
-                                value: 'Mesai Ücreti Var',
+                                icon: Icons.payments_rounded,
+                                label: 'Ödeme Şekli',
+                                value: SantiyePazarIlani.odemeYontemiBasligi(
+                                  ilan.odemeYontemi,
+                                ),
                                 positive: true,
                               ),
-                          ],
+                              _buildSartItem(
+                                icon: Icons.gavel_rounded,
+                                label: 'Sözleşme Türü',
+                                value: SantiyePazarIlani.sozlesmeTipiBasligi(
+                                  ilan.sozlesmeTipi,
+                                ),
+                                positive: true,
+                              ),
+                              _buildSartItem(
+                                icon: Icons.hotel_rounded,
+                                label: 'Koğuş / Kalacak Yer',
+                                value: ilan.konaklamaVarMi ? 'Var' : 'Yok',
+                                positive: ilan.konaklamaVarMi,
+                              ),
+                              _buildSartItem(
+                                icon: Icons.restaurant_rounded,
+                                label: 'Yemek Durumu',
+                                value:
+                                    ilan.yemekVarMi
+                                        ? 'Yemek Dahil'
+                                        : 'Kendisine Ait',
+                                positive: ilan.yemekVarMi,
+                              ),
+                              _buildSartItem(
+                                icon: Icons.directions_bus_rounded,
+                                label: 'Servis / Ulaşım',
+                                value:
+                                    ilan.ulasimServisVarMi
+                                        ? 'Servis Var'
+                                        : 'Yok',
+                                positive: ilan.ulasimServisVarMi,
+                              ),
+                              _buildSartItem(
+                                icon: Icons.verified_user_rounded,
+                                label: 'Sigorta / SGK',
+                                value: SantiyePazarIlani.sgkDurumBasligi(
+                                  ilan.sgkDurumu,
+                                ),
+                                positive: true,
+                              ),
+                              _buildSartItem(
+                                icon: Icons.health_and_safety_rounded,
+                                label: 'İSG & KKD Ekipmanı',
+                                value:
+                                    ilan.isgKkdSaglanacakMi
+                                        ? 'Şantiyeden Verilir'
+                                        : 'Usta Getirir',
+                                positive: ilan.isgKkdSaglanacakMi,
+                              ),
+                              _buildSartItem(
+                                icon: Icons.construction_rounded,
+                                label: 'Takım & Aletler',
+                                value:
+                                    ilan.aletEkipmanDurumu == 'santiyeden'
+                                        ? 'Şantiyeden'
+                                        : (ilan.aletEkipmanDurumu == 'ortak'
+                                            ? 'Ortak Kullanım'
+                                            : 'Usta Kendisi Getirir'),
+                                positive: true,
+                              ),
+                              _buildSartItem(
+                                icon: Icons.account_balance_wallet_rounded,
+                                label: 'Hakediş & Ödeme',
+                                value:
+                                    ilan.odemePeriyodu == 'haftalik'
+                                        ? 'Haftalık Hakediş'
+                                        : (ilan.odemePeriyodu == 'onbes_gunluk'
+                                            ? '15 Günlük'
+                                            : (ilan.odemePeriyodu == 'etap_bazli'
+                                                ? 'Etap / Kat Bazlı'
+                                                : 'Aylık')),
+                                positive: true,
+                              ),
+                              if (ilan.faturaGerekliMi)
+                                _buildSartItem(
+                                  icon: Icons.receipt_rounded,
+                                  label: 'Fatura Şartı',
+                                  value: 'Fatura Kesilmeli',
+                                  positive: true,
+                                ),
+                              if (ilan.teminatKesintisiVarMi)
+                                _buildSartItem(
+                                  icon: Icons.shield_outlined,
+                                  label: 'Geçici Kabul Teminatı',
+                                  value: 'Var (%5-%10)',
+                                  positive: true,
+                                ),
+                              if (ilan.fazlaMesaiVarMi ||
+                                  ilan.mesaiPolitikasi.isNotEmpty)
+                                _buildSartItem(
+                                  icon: Icons.access_time_filled_rounded,
+                                  label: 'Fazla Mesai',
+                                  value:
+                                      ilan.mesaiPolitikasi.isNotEmpty
+                                          ? ilan.mesaiPolitikasi
+                                          : 'Mesai Ücreti Var',
+                                  positive: true,
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
+                        const SizedBox(height: 12),
+                      ],
+
+                      // USTA / EKİP YETKİNLİKLERİ, KADRO, SERTİFİKA & EKİPMAN LİSTESİ
+                      if (ilan.ekipKadroDetayi.isNotEmpty ||
+                          ilan.ekipmanListesi.isNotEmpty ||
+                          ilan.sertifikalar.isNotEmpty) ...[
+                        Text(
+                          'Kadro Dağılımı, Belgeler & Ekipmanlar',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: _themeContrastIcon,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        PanelGlassWidgets.buildInset(
+                          context: ctx,
+                          padding: const EdgeInsets.all(10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (ilan.ekipKadroDetayi.isNotEmpty) ...[
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.groups_2_rounded,
+                                      size: 16,
+                                      color: _themeContrastIcon,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        'Kadro: ${ilan.ekipKadroDetayi}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color:
+                                              isDark
+                                                  ? Colors.white
+                                                  : const Color(0xFF102A43),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                              ],
+                              if (ilan.sertifikalar.isNotEmpty) ...[
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children:
+                                      ilan.sertifikalar
+                                          .map(
+                                            (s) => _buildDetayRozet(
+                                              icon: Icons.verified_rounded,
+                                              label: s,
+                                              color: const Color(0xFF10B981),
+                                            ),
+                                          )
+                                          .toList(),
+                                ),
+                                const SizedBox(height: 6),
+                              ],
+                              if (ilan.ekipmanListesi.isNotEmpty)
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children:
+                                      ilan.ekipmanListesi
+                                          .map(
+                                            (e) => _buildDetayRozet(
+                                              icon: Icons.handyman_rounded,
+                                              label: e,
+                                              color: const Color(0xFF0E7490),
+                                            ),
+                                          )
+                                          .toList(),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
 
                       // Açıklama
                       Text(
@@ -1680,38 +2222,14 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                               borderRadius: BorderRadius.circular(14),
                             ),
                           ),
-                          icon: Icon(Icons.chat_bubble_rounded),
+                          icon: const Icon(Icons.chat_bubble_rounded),
                           label: Text(
                             mevcutAnlasma != null
                                 ? 'Mesajlaşmaya Git (Sohbeti Aç)'
                                 : 'Mesaj Gönder & Teklif Ver',
-                            style: TextStyle(fontWeight: FontWeight.w800),
+                            style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
                           onPressed: () {
-                            if (benimProfil?.kullaniciTipi == KullaniciRolu.muteahhit &&
-                                ilan.ilanKategorisi == 'is_ilani') {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Müteahhit kimliğiyle iş teklifi alamaz veya iş alamazsınız. Müteahhitler yalnızca usta/taşeron kiralayabilir.',
-                                  ),
-                                  backgroundColor: Colors.redAccent,
-                                ),
-                              );
-                              return;
-                            }
-                            if (benimProfil?.kullaniciTipi == KullaniciRolu.muteahhit &&
-                                ilan.ilanKategorisi == 'is_ilani') {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Müteahhit kimliğiyle iş teklifi alamaz veya işe teklif veremezsiniz. Müteahhitler yalnızca usta/taşeron kiralayabilir.',
-                                  ),
-                                  backgroundColor: Colors.redAccent,
-                                ),
-                              );
-                              return;
-                            }
                             Navigator.pop(ctx);
                             if (mevcutAnlasma != null) {
                               _mesajlasmaSohbetModalAc(
@@ -1736,6 +2254,106 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                         ),
                         const SizedBox(height: 8),
 
+                        // Doğrudan Kadroya / Projeye Dahil Et ve Noter Sözleşmesi Hazırla Butonları
+                        Row(
+                          children: [
+                            if (widget.teamId.isNotEmpty) ...[
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: const Color(0xFF0F7C86),
+                                    side: const BorderSide(
+                                      color: Color(0xFF0F7C86),
+                                      width: 1.2,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 11,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  icon: Icon(
+                                    ilan.ekipKisiSayisi > 1
+                                        ? Icons.domain_add_rounded
+                                        : Icons.person_add_alt_1_rounded,
+                                    size: 17,
+                                  ),
+                                  label: Text(
+                                    ilan.ekipKisiSayisi > 1
+                                        ? 'Ekibi Projeye Dahil Et'
+                                        : 'İşçiyi Ekibe Ekle',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  onPressed: () {
+                                    Navigator.pop(ctx);
+                                    _dogrudanEkibeVeyaProjeyeDahilEtBaslat(
+                                      context: context,
+                                      servisi: servisi,
+                                      ilan: ilan,
+                                      mevcutAnlasma: mevcutAnlasma,
+                                      benimUid: benimUid,
+                                      benimAd: benimAd,
+                                      benimTelefon: benimTelefon,
+                                    );
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: const Color(0xFFB45309),
+                                  side: const BorderSide(
+                                    color: Color(0xFFD97706),
+                                    width: 1.2,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 11,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.picture_as_pdf_rounded,
+                                  size: 17,
+                                ),
+                                label: const Text(
+                                  'Sözleşme & Noter PDF',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                onPressed: () {
+                                  Navigator.pop(ctx);
+                                  _ilanUzerindenSozlesmeSartlariAc(
+                                    context: context,
+                                    servisi: servisi,
+                                    ilan: ilan,
+                                    mevcutAnlasma: mevcutAnlasma,
+                                    benimUid: benimUid,
+                                    benimAd: benimAd,
+                                    benimTelefon: benimTelefon,
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+
                         Row(
                           children: [
                             if (ilan.telefon.trim().isNotEmpty) ...[
@@ -1747,8 +2365,8 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                       borderRadius: BorderRadius.circular(14),
                                     ),
                                   ),
-                                  icon: Icon(Icons.chat_outlined, size: 18),
-                                  label: Text('WhatsApp'),
+                                  icon: const Icon(Icons.chat_outlined, size: 18),
+                                  label: const Text('WhatsApp'),
                                   onPressed:
                                       () => _whatsappMesajGonder(
                                         ilan.telefon,
@@ -1765,8 +2383,8 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                       borderRadius: BorderRadius.circular(14),
                                     ),
                                   ),
-                                  icon: Icon(Icons.phone_outlined, size: 18),
-                                  label: Text('Ara'),
+                                  icon: const Icon(Icons.phone_outlined, size: 18),
+                                  label: const Text('Ara'),
                                   onPressed: () => _telefonAra(ilan.telefon),
                                 ),
                               ),
@@ -1774,6 +2392,39 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                           ],
                         ),
                       ] else ...[
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFB45309),
+                            side: const BorderSide(color: Color(0xFFD97706)),
+                            minimumSize: const Size(double.infinity, 44),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                          label: const Text(
+                            'Bu İlan İçin Sözleşme / Noter Şartnamesi PDF Hazırla',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            _ilanUzerindenSozlesmeSartlariAc(
+                              context: context,
+                              servisi: servisi,
+                              ilan: ilan,
+                              mevcutAnlasma: mevcutAnlasma,
+                              benimUid: benimUid,
+                              benimAd: benimAd,
+                              benimTelefon: benimTelefon,
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 8),
                         if (!ilan.id.startsWith('profil_'))
                           ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
@@ -2465,6 +3116,95 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                               ),
                     ),
 
+                    // ANLAŞMA ÖZETİ & SÖZLEŞME ŞERİDİ
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color:
+                            isDark
+                                ? Colors.white.withValues(alpha: 0.05)
+                                : Colors.black.withValues(alpha: 0.04),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.gavel_rounded,
+                            size: 15,
+                            color: _themeContrastIcon,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Şartlar: ${anlasma.birimUcret.toStringAsFixed(0)} ₺/${anlasma.birimMetni} • ${anlasma.ekipKisiSayisi} Kişi${anlasma.noterOnayliMi ? " • Noter Şartlı" : ""}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color:
+                                    isDark
+                                        ? Colors.white70
+                                        : const Color(0xFF102A43),
+                              ),
+                            ),
+                          ),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () async {
+                              final guncel =
+                                  await _sozlesmeVeAnlasmaSartlariModalAc(
+                                    parentContext: context,
+                                    servisi: servisi,
+                                    anlasma: anlasma,
+                                    benimUid: benimUid,
+                                    benimAd: benimAd,
+                                  );
+                              if (guncel != null) {
+                                anlasma = guncel;
+                                setModalState(() {});
+                              }
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(
+                                  0xFFD97706,
+                                ).withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: const [
+                                  Icon(
+                                    Icons.picture_as_pdf_rounded,
+                                    size: 13,
+                                    color: Color(0xFFD97706),
+                                  ),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Şartlar & PDF',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFFD97706),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
                     if (aktarildiMi) ...[
                       const SizedBox(height: 6),
                       Container(
@@ -2556,8 +3296,8 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                               Flexible(
                                 child: Text(
                                   anlasma.ekipKisiSayisi > 1
-                                      ? 'Ekip Parantezi ile Şantiyeye Dahil Et'
-                                      : 'Ustayı Şantiyeye & Kadroya Ekle',
+                                      ? 'Ekibi Projeye (Şantiyeye) Dahil Et'
+                                      : 'İşçiyi / Ustayı Ekibe & Kadroya Ekle',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -2586,7 +3326,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                             ),
                             child: TextField(
                               controller: msgCtrl,
-                              decoration: InputDecoration(
+                              decoration: const InputDecoration(
                                 hintText: 'Mesajınızı yazın...',
                                 border: InputBorder.none,
                               ),
@@ -2610,7 +3350,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                             backgroundColor: _themePrimary,
                             foregroundColor: Colors.white,
                           ),
-                          icon: Icon(Icons.send_rounded, size: 18),
+                          icon: const Icon(Icons.send_rounded, size: 18),
                           onPressed:
                               () => _mesajGonderTrigger(
                                 text: msgCtrl.text,
@@ -2635,6 +3375,1146 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
     );
   }
 
+  /// İlan detayından doğrudan "Ekibi Projeye Dahil Et" veya "İşçiyi Ekibe Ekle" akışını başlatır
+  Future<void> _dogrudanEkibeVeyaProjeyeDahilEtBaslat({
+    required BuildContext context,
+    required FirestoreServisi servisi,
+    required SantiyePazarIlani ilan,
+    required PazarAnlasmaTeklifi? mevcutAnlasma,
+    required String benimUid,
+    required String benimAd,
+    required String benimTelefon,
+  }) async {
+    PazarAnlasmaTeklifi aktifAnlasma =
+        mevcutAnlasma ??
+        PazarAnlasmaTeklifi(
+          id: 'anlasma_${DateTime.now().millisecondsSinceEpoch}',
+          ilanId: ilan.id,
+          ilanBaslik: ilan.baslik,
+          gonderenUid: benimUid,
+          gonderenAd: benimAd,
+          gonderenTelefon: benimTelefon,
+          gonderenTeamId: widget.teamId,
+          aliciUid: ilan.olusturanUid,
+          aliciAd: ilan.olusturanAd,
+          aliciTelefon: ilan.telefon,
+          brans: ilan.brans,
+          ekipAdi: _bransdanEkipAdiUret(ilan.brans, ilan.arananSeviye),
+          santiyeId: ilan.bagliSantiyeId,
+          santiyeAdi:
+              ilan.bagliSantiyeAdi.isNotEmpty
+                  ? ilan.bagliSantiyeAdi
+                  : 'Ana Şantiye',
+          ucretTipi:
+              ilan.ucretTipi == 'teklife_acik'
+                  ? (ilan.ekipKisiSayisi > 1 ? 'metrekare' : 'gunluk')
+                  : ilan.ucretTipi,
+          birimUcret:
+              ilan.ucretTutari > 0
+                  ? ilan.ucretTutari
+                  : (ilan.ekipKisiSayisi > 1 ? 450 : 2200),
+          tahminiIsMiktari:
+              double.tryParse(
+                ilan.tahminiMetrajVeyaGun
+                    .replaceAll(RegExp(r'[^0-9.,]'), '')
+                    .replaceAll(',', '.'),
+              ) ??
+              (ilan.ekipKisiSayisi > 1 ? 100 : 1),
+          ekipKisiSayisi: ilan.ekipKisiSayisi > 0 ? ilan.ekipKisiSayisi : 1,
+          anlasmaTuru: ilan.ekipKisiSayisi > 1 ? 'ekip_projeye' : 'isci_ekibe',
+          sozlesmeTipi: ilan.sozlesmeTipi,
+          noterOnayliMi: ilan.sozlesmeTipi == 'noter_onayli',
+          odemeYontemi: ilan.odemeYontemi,
+          odemePeriyodu: ilan.odemePeriyodu,
+          isSuresiVeyaTeslim: ilan.isSuresi,
+          konaklamaVarMi: ilan.konaklamaVarMi,
+          yemekVarMi: ilan.yemekVarMi,
+          ulasimVarMi: ilan.ulasimServisVarMi,
+          durum: 'bekliyor',
+          mesajlar: [
+            {
+              'gonderenUid': benimUid,
+              'gonderenAd': benimAd,
+              'mesaj':
+                  'Merhaba, "${ilan.baslik}" ilanınız üzerinden kadro/proje anlaşması başlatıldı.',
+              'tarih': DateTime.now().toIso8601String(),
+            },
+          ],
+          guncellenmeTarihi: DateTime.now(),
+        );
+
+    await _anlasmaOnayVeEkibeAktarModal(
+      parentContext: context,
+      servisi: servisi,
+      anlasma: aktifAnlasma,
+      benimUid: benimUid,
+      benimAd: benimAd,
+      karsiTarafUid: ilan.olusturanUid,
+      karsiTarafAd: ilan.olusturanAd,
+      karsiTarafTelefon: ilan.telefon,
+      onTamamlandi: () {
+        if (mounted) setState(() {});
+      },
+    );
+  }
+
+  /// İlan detayından doğrudan Sözleşme Şartları & Noter PDF ekranını açar
+  Future<void> _ilanUzerindenSozlesmeSartlariAc({
+    required BuildContext context,
+    required FirestoreServisi servisi,
+    required SantiyePazarIlani ilan,
+    required PazarAnlasmaTeklifi? mevcutAnlasma,
+    required String benimUid,
+    required String benimAd,
+    required String benimTelefon,
+  }) async {
+    final bool tedarikMi =
+        ilan.ilanKategorisi == 'sirket_vitrini' ||
+        ilan.ilanVerenHarfRolu == 'reklam_firma';
+    final PazarAnlasmaTeklifi taslakAnlasma =
+        mevcutAnlasma ??
+        PazarAnlasmaTeklifi(
+          id: 'anlasma_${DateTime.now().millisecondsSinceEpoch}',
+          ilanId: ilan.id,
+          ilanBaslik: ilan.baslik,
+          gonderenUid: benimUid,
+          gonderenAd: benimAd,
+          gonderenTelefon: benimTelefon,
+          gonderenTeamId: widget.teamId,
+          aliciUid: ilan.olusturanUid,
+          aliciAd:
+              ilan.sirketAdi.isNotEmpty ? ilan.sirketAdi : ilan.olusturanAd,
+          aliciTelefon: ilan.telefon,
+          brans: ilan.brans,
+          ekipAdi:
+              tedarikMi
+                  ? (ilan.sirketAdi.isNotEmpty ? ilan.sirketAdi : ilan.baslik)
+                  : _bransdanEkipAdiUret(ilan.brans, ilan.arananSeviye),
+          santiyeId: ilan.bagliSantiyeId,
+          santiyeAdi:
+              ilan.bagliSantiyeAdi.isNotEmpty
+                  ? ilan.bagliSantiyeAdi
+                  : '${ilan.sehir} Projesi',
+          ucretTipi:
+              ilan.ucretTipi == 'teklife_acik'
+                  ? (ilan.ekipKisiSayisi > 1 ? 'metrekare' : 'gunluk')
+                  : ilan.ucretTipi,
+          birimUcret:
+              ilan.ucretTutari > 0
+                  ? ilan.ucretTutari
+                  : (ilan.ekipKisiSayisi > 1 ? 450 : 2200),
+          tahminiIsMiktari:
+              double.tryParse(
+                ilan.tahminiMetrajVeyaGun
+                    .replaceAll(RegExp(r'[^0-9.,]'), '')
+                    .replaceAll(',', '.'),
+              ) ??
+              (ilan.ekipKisiSayisi > 1 ? 100 : 30),
+          ekipKisiSayisi: ilan.ekipKisiSayisi > 0 ? ilan.ekipKisiSayisi : 1,
+          anlasmaTuru:
+              tedarikMi
+                  ? 'tedarik_kiralama'
+                  : (ilan.ekipKisiSayisi > 1 ? 'ekip_projeye' : 'isci_ekibe'),
+          sozlesmeTipi: ilan.sozlesmeTipi,
+          noterOnayliMi: ilan.sozlesmeTipi == 'noter_onayli',
+          odemeYontemi: ilan.odemeYontemi,
+          odemePeriyodu: ilan.odemePeriyodu,
+          isSuresiVeyaTeslim: ilan.isSuresi,
+          konaklamaVarMi: ilan.konaklamaVarMi,
+          yemekVarMi: ilan.yemekVarMi,
+          ulasimVarMi: ilan.ulasimServisVarMi,
+          durum: 'bekliyor',
+          mesajlar: const [],
+          guncellenmeTarihi: DateTime.now(),
+        );
+
+    await _sozlesmeVeAnlasmaSartlariModalAc(
+      parentContext: context,
+      servisi: servisi,
+      anlasma: taslakAnlasma,
+      benimUid: benimUid,
+      benimAd: benimAd,
+    );
+  }
+
+  /// Anlaşma Şartları Düzenleme & Noter Onayına Uygun Resmi Sözleşme PDF Üretme Modalı
+  Future<PazarAnlasmaTeklifi?> _sozlesmeVeAnlasmaSartlariModalAc({
+    required BuildContext parentContext,
+    required FirestoreServisi servisi,
+    required PazarAnlasmaTeklifi anlasma,
+    required String benimUid,
+    required String benimAd,
+  }) async {
+    String seciliAnlasmaTuru =
+        anlasma.anlasmaTuru.isNotEmpty
+            ? anlasma.anlasmaTuru
+            : (anlasma.ekipKisiSayisi > 1 ? 'ekip_projeye' : 'isci_ekibe');
+    String seciliSozlesmeTipi =
+        anlasma.sozlesmeTipi.isNotEmpty
+            ? anlasma.sozlesmeTipi
+            : 'resmi_taseron';
+    bool noterOnayliMi =
+        anlasma.noterOnayliMi || seciliSozlesmeTipi == 'noter_onayli';
+    String seciliUcretTipi =
+        anlasma.ucretTipi.isNotEmpty ? anlasma.ucretTipi : 'metrekare';
+    String seciliOdemeYontemi =
+        anlasma.odemeYontemi.isNotEmpty ? anlasma.odemeYontemi : 'nakit_havale';
+    String seciliOdemePeriyodu =
+        anlasma.odemePeriyodu.isNotEmpty ? anlasma.odemePeriyodu : 'haftalik';
+
+    final santiyeAdiCtrl = TextEditingController(
+      text:
+          anlasma.santiyeAdi.isNotEmpty ? anlasma.santiyeAdi : 'Merkez Şantiye',
+    );
+    final ekipAdiCtrl = TextEditingController(text: anlasma.ekipAdi);
+    final kisiSayisiCtrl = TextEditingController(
+      text: anlasma.ekipKisiSayisi.toString(),
+    );
+    final birimUcretCtrl = TextEditingController(
+      text:
+          anlasma.birimUcret > 0
+              ? anlasma.birimUcret.toStringAsFixed(0)
+              : '450',
+    );
+    final miktarCtrl = TextEditingController(
+      text:
+          anlasma.tahminiIsMiktari > 0
+              ? anlasma.tahminiIsMiktari.toStringAsFixed(0)
+              : '100',
+    );
+    final avansCtrl = TextEditingController(
+      text:
+          anlasma.avansTutari > 0
+              ? anlasma.avansTutari.toStringAsFixed(0)
+              : '0',
+    );
+    final isverenTcCtrl = TextEditingController(text: anlasma.isverenTcVergiNo);
+    final yukleniciTcCtrl = TextEditingController(
+      text: anlasma.yukleniciTcVergiNo,
+    );
+    final baslangicCtrl = TextEditingController(
+      text:
+          anlasma.isBaslangicTarihi.isNotEmpty
+              ? anlasma.isBaslangicTarihi
+              : FormatYardimcisi.tarihFormatla(DateTime.now()),
+    );
+    final sureCtrl = TextEditingController(
+      text:
+          anlasma.isSuresiVeyaTeslim.isNotEmpty
+              ? anlasma.isSuresiVeyaTeslim
+              : '45 İş Günü',
+    );
+    final gecikmeCtrl = TextEditingController(text: anlasma.gecikmeCezasi);
+    final garantiCtrl = TextEditingController(text: anlasma.garantiSuresi);
+    final sgkIsgCtrl = TextEditingController(text: anlasma.sgkVeIsgSarti);
+    final malzemeCtrl = TextEditingController(text: anlasma.malzemeAletSarti);
+    final ozelSartlarCtrl = TextEditingController(text: anlasma.ozelSartlar);
+
+    bool konaklamaVarMi = anlasma.konaklamaVarMi;
+    bool yemekVarMi = anlasma.yemekVarMi;
+    bool ulasimVarMi = anlasma.ulasimVarMi;
+    bool kaydediliyor = false;
+    PazarAnlasmaTeklifi? kaydedilenAnlasma;
+
+    PazarAnlasmaTeklifi guncelModelOlustur({List<Map<String, dynamic>>? mesajlar}) {
+      final double bUcret = Formatlayici.parse(birimUcretCtrl.text);
+      final double miktar =
+          Formatlayici.tryParse(miktarCtrl.text) ?? 1;
+      final double avans = Formatlayici.parse(avansCtrl.text);
+      final int kisi = Formatlayici.intTryParse(kisiSayisiCtrl.text) ?? 1;
+
+      String birim = 'm²';
+      if (seciliUcretTipi == 'oda') birim = 'Oda';
+      if (seciliUcretTipi == 'adet') birim = 'Adet';
+      if (seciliUcretTipi == 'daire') birim = 'Daire';
+      if (seciliUcretTipi == 'ton') birim = 'Ton';
+      if (seciliUcretTipi == 'gunluk') birim = 'Gün';
+      if (seciliUcretTipi == 'aylik') birim = 'Ay';
+      if (seciliUcretTipi == 'saatlik') birim = 'Saat';
+      if (seciliUcretTipi == 'goturu') birim = 'Paket';
+
+      return anlasma.copyWith(
+        ekipAdi:
+            ekipAdiCtrl.text.trim().isNotEmpty
+                ? ekipAdiCtrl.text.trim()
+                : anlasma.ekipAdi,
+        santiyeAdi:
+            santiyeAdiCtrl.text.trim().isNotEmpty
+                ? santiyeAdiCtrl.text.trim()
+                : 'Merkez Şantiye',
+        ucretTipi: seciliUcretTipi,
+        isBirimi: birim,
+        birimUcret: bUcret,
+        tahminiIsMiktari: miktar,
+        ekipKisiSayisi: seciliAnlasmaTuru == 'isci_ekibe' ? 1 : kisi,
+        anlasmaTuru: seciliAnlasmaTuru,
+        sozlesmeTipi: noterOnayliMi ? 'noter_onayli' : seciliSozlesmeTipi,
+        noterOnayliMi: noterOnayliMi,
+        isverenTcVergiNo: isverenTcCtrl.text.trim(),
+        yukleniciTcVergiNo: yukleniciTcCtrl.text.trim(),
+        odemeYontemi: seciliOdemeYontemi,
+        odemePeriyodu: seciliOdemePeriyodu,
+        avansTutari: avans,
+        isBaslangicTarihi: baslangicCtrl.text.trim(),
+        isSuresiVeyaTeslim: sureCtrl.text.trim(),
+        gecikmeCezasi: gecikmeCtrl.text.trim(),
+        garantiSuresi: garantiCtrl.text.trim(),
+        konaklamaVarMi: konaklamaVarMi,
+        yemekVarMi: yemekVarMi,
+        ulasimVarMi: ulasimVarMi,
+        sgkVeIsgSarti: sgkIsgCtrl.text.trim(),
+        malzemeAletSarti: malzemeCtrl.text.trim(),
+        ozelSartlar: ozelSartlarCtrl.text.trim(),
+        mesajlar: mesajlar ?? anlasma.mesajlar,
+        guncellenmeTarihi: DateTime.now(),
+      );
+    }
+
+    await showModalBottomSheet(
+      context: parentContext,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (mCtx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            final double bUcret = Formatlayici.parse(birimUcretCtrl.text);
+            final double miktar =
+                Formatlayici.tryParse(miktarCtrl.text) ?? 1;
+            final double toplamTutar =
+                seciliUcretTipi == 'goturu' ? bUcret : (bUcret * miktar);
+
+            return Container(
+              height: MediaQuery.sizeOf(context).height * 0.92,
+              padding: EdgeInsets.fromLTRB(
+                14,
+                12,
+                14,
+                MediaQuery.viewInsetsOf(context).bottom + 14,
+              ),
+              child: PanelGlassWidgets.buildModalSheet(
+                context: context,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // ÜST BAŞLIK
+                    Row(
+                      children: [
+                        PanelGlassWidgets.buildIconBadge(
+                          context: context,
+                          icon: Icons.gavel_rounded,
+                          accentColor: const Color(0xFFD97706),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Anlaşma Şartları & Resmi Sözleşme',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w800,
+                                  color:
+                                      isDark
+                                          ? Colors.white
+                                          : const Color(0xFF102A43),
+                                ),
+                              ),
+                              Text(
+                                'Noter onayına uygun resmi taşeron, işçi veya tedarik sözleşmesi',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color:
+                                      isDark ? Colors.white60 : Colors.black54,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                          onPressed: () => Navigator.pop(mCtx),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 16),
+
+                    // KAYDIRILABİLİR FORM ALANI
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // 1. SÖZLEŞME KAPSAMI SEÇİMİ
+                            Text(
+                              '1. Anlaşma & Sözleşme Kapsamı',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: _themeContrastIcon,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                ChoiceChip(
+                                  label: const Text(
+                                    'Taşeron / Ekip Projeye Dahil',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  selected: seciliAnlasmaTuru == 'ekip_projeye',
+                                  onSelected: (_) {
+                                    setModalState(
+                                      () => seciliAnlasmaTuru = 'ekip_projeye',
+                                    );
+                                  },
+                                ),
+                                ChoiceChip(
+                                  label: const Text(
+                                    'Usta / İşçi Ekibe Dahil',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  selected: seciliAnlasmaTuru == 'isci_ekibe',
+                                  onSelected: (_) {
+                                    setModalState(() {
+                                      seciliAnlasmaTuru = 'isci_ekibe';
+                                      seciliUcretTipi = 'gunluk';
+                                      kisiSayisiCtrl.text = '1';
+                                    });
+                                  },
+                                ),
+                                ChoiceChip(
+                                  label: const Text(
+                                    'Firma Tedarik / Kiralama',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  selected:
+                                      seciliAnlasmaTuru == 'tedarik_kiralama',
+                                  onSelected: (_) {
+                                    setModalState(
+                                      () =>
+                                          seciliAnlasmaTuru =
+                                              'tedarik_kiralama',
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+
+                            // NOTER TASDİK ŞERHİ SWITCH KARTI
+                            PanelGlassWidgets.buildInset(
+                              context: context,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.verified_rounded,
+                                    color: Color(0xFFD97706),
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Noter Onaylı Sözleşme Formatı (T.C. Noter Tasdik Şerhli)',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                            color:
+                                                isDark
+                                                    ? Colors.white
+                                                    : const Color(0xFF102A43),
+                                          ),
+                                        ),
+                                        Text(
+                                          'PDF çıktısına resmi Noterlik Yevmiye/Mühür tasdik bloğu ve TBK/İş Kanunu maddeleri eklenir.',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            color:
+                                                isDark
+                                                    ? Colors.white60
+                                                    : Colors.black54,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Switch.adaptive(
+                                    value: noterOnayliMi,
+                                    activeThumbColor: const Color(0xFFD97706),
+                                    onChanged: (v) {
+                                      setModalState(() {
+                                        noterOnayliMi = v;
+                                        if (v) {
+                                          seciliSozlesmeTipi = 'noter_onayli';
+                                        }
+                                      });
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+
+                            // 2. TARAFLARIN KİMLİK / VERGİ NUMARALARI & PROJE ADI
+                            Text(
+                              '2. Taraf Bilgileri & Proje / Şantiye',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: _themeContrastIcon,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: PanelGlassWidgets.buildInset(
+                                    context: context,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 2,
+                                    ),
+                                    child: TextField(
+                                      controller: isverenTcCtrl,
+                                      keyboardType: TextInputType.number,
+                                      decoration: const InputDecoration(
+                                        labelText: 'İşveren T.C. / Vergi No',
+                                        border: InputBorder.none,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: PanelGlassWidgets.buildInset(
+                                    context: context,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 2,
+                                    ),
+                                    child: TextField(
+                                      controller: yukleniciTcCtrl,
+                                      keyboardType: TextInputType.number,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Yüklenici/Usta T.C./VKN',
+                                        border: InputBorder.none,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: PanelGlassWidgets.buildInset(
+                                    context: context,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 2,
+                                    ),
+                                    child: TextField(
+                                      controller: santiyeAdiCtrl,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Proje / Şantiye Adı',
+                                        border: InputBorder.none,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: PanelGlassWidgets.buildInset(
+                                    context: context,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 2,
+                                    ),
+                                    child: TextField(
+                                      controller: ekipAdiCtrl,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Ekip / İş Başlığı',
+                                        border: InputBorder.none,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+
+                            // 3. MALİ ŞARTLAR, BİRİM FİYAT & AVANS
+                            Text(
+                              '3. Birim Fiyat, Miktar, Avans & Ödeme Planı',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: _themeContrastIcon,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: PanelGlassWidgets.buildInset(
+                                    context: context,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 2,
+                                    ),
+                                    child: DropdownButtonHideUnderline(
+                                      child: DropdownButton<String>(
+                                        value: seciliUcretTipi,
+                                        isExpanded: true,
+                                        items: const [
+                                          DropdownMenuItem(
+                                            value: 'metrekare',
+                                            child: Text('m² Birim Fiyat'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'ton',
+                                            child: Text('Ton Bazlı'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'daire',
+                                            child: Text('Daire Başı'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'oda',
+                                            child: Text('Oda Başı'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'adet',
+                                            child: Text('Adet / Montaj'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'gunluk',
+                                            child: Text('Günlük Yevmiye'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'aylik',
+                                            child: Text('Aylık Sabit/Kira'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'goturu',
+                                            child: Text('Götürü Paket'),
+                                          ),
+                                        ],
+                                        onChanged: (v) {
+                                          if (v != null) {
+                                            setModalState(
+                                              () => seciliUcretTipi = v,
+                                            );
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: PanelGlassWidgets.buildInset(
+                                    context: context,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 2,
+                                    ),
+                                    child: TextField(
+                                      controller: birimUcretCtrl,
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(
+                                            decimal: true,
+                                          ),
+                                      inputFormatters: const [
+                                        SayiFormatlayici(),
+                                      ],
+                                      onChanged: (_) => setModalState(() {}),
+                                      decoration: const InputDecoration(
+                                        labelText: 'Birim Ücret (₺)',
+                                        border: InputBorder.none,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: PanelGlassWidgets.buildInset(
+                                    context: context,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 2,
+                                    ),
+                                    child: TextField(
+                                      controller: miktarCtrl,
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(
+                                            decimal: true,
+                                          ),
+                                      inputFormatters: const [
+                                        SayiFormatlayici(),
+                                      ],
+                                      onChanged: (_) => setModalState(() {}),
+                                      decoration: const InputDecoration(
+                                        labelText: 'Tahmini Miktar / Gün',
+                                        border: InputBorder.none,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: PanelGlassWidgets.buildInset(
+                                    context: context,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 2,
+                                    ),
+                                    child: TextField(
+                                      controller: avansCtrl,
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(
+                                            decimal: true,
+                                          ),
+                                      inputFormatters: const [
+                                        SayiFormatlayici(),
+                                      ],
+                                      decoration: const InputDecoration(
+                                        labelText: 'Başlangıç Avansı (₺)',
+                                        border: InputBorder.none,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: PanelGlassWidgets.buildInset(
+                                    context: context,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 2,
+                                    ),
+                                    child: DropdownButtonHideUnderline(
+                                      child: DropdownButton<String>(
+                                        value: seciliOdemeYontemi,
+                                        isExpanded: true,
+                                        items: const [
+                                          DropdownMenuItem(
+                                            value: 'nakit_havale',
+                                            child: Text('Nakit / Banka EFT'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'hakedis_fatura',
+                                            child: Text('Resmi Hakediş+Fatura'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'cek_vadeli',
+                                            child: Text('Çek / Vadeli Ödeme'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'barter_daire',
+                                            child: Text('Barter / Daire Takas'),
+                                          ),
+                                        ],
+                                        onChanged: (v) {
+                                          if (v != null) {
+                                            setModalState(
+                                              () => seciliOdemeYontemi = v,
+                                            );
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: PanelGlassWidgets.buildInset(
+                                    context: context,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 2,
+                                    ),
+                                    child: DropdownButtonHideUnderline(
+                                      child: DropdownButton<String>(
+                                        value: seciliOdemePeriyodu,
+                                        isExpanded: true,
+                                        items: const [
+                                          DropdownMenuItem(
+                                            value: 'haftalik',
+                                            child: Text('Haftalık Hakediş'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'onbes_gunluk',
+                                            child: Text('15 Günlük Hakediş'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'aylik',
+                                            child: Text('Aylık Hakediş'),
+                                          ),
+                                          DropdownMenuItem(
+                                            value: 'etap_bazli',
+                                            child: Text('Kat / Etap Teslimi'),
+                                          ),
+                                        ],
+                                        onChanged: (v) {
+                                          if (v != null) {
+                                            setModalState(
+                                              () => seciliOdemePeriyodu = v,
+                                            );
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(
+                                  0xFF0F7C86,
+                                ).withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text(
+                                    'Hesaplanan Toplam Sözleşme Bedeli:',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    FormatYardimcisi.paraFormatla(toplamTutar),
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: Color(0xFF0F7C86),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+
+                            // 4. SÜRE, GECİKME CEZASI & GARANTİ ŞARTLARI
+                            Text(
+                              '4. İş Süresi, Ceza & Garanti Hükümleri',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: _themeContrastIcon,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: PanelGlassWidgets.buildInset(
+                                    context: context,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 2,
+                                    ),
+                                    child: TextField(
+                                      controller: baslangicCtrl,
+                                      decoration: const InputDecoration(
+                                        labelText: 'İşe Başlama Tarihi',
+                                        border: InputBorder.none,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: PanelGlassWidgets.buildInset(
+                                    context: context,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 2,
+                                    ),
+                                    child: TextField(
+                                      controller: sureCtrl,
+                                      decoration: const InputDecoration(
+                                        labelText: 'İş Süresi / Teslim',
+                                        border: InputBorder.none,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: PanelGlassWidgets.buildInset(
+                                    context: context,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 2,
+                                    ),
+                                    child: TextField(
+                                      controller: gecikmeCtrl,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Gecikme Cezası',
+                                        border: InputBorder.none,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: PanelGlassWidgets.buildInset(
+                                    context: context,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 2,
+                                    ),
+                                    child: TextField(
+                                      controller: garantiCtrl,
+                                      decoration: const InputDecoration(
+                                        labelText: 'İşçilik Garantisi & Teminat',
+                                        border: InputBorder.none,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+
+                            // SAHA İMKANLARI CHIPS
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                FilterChip(
+                                  label: const Text(
+                                    'Koğuş / Konaklama İşverenden',
+                                    style: TextStyle(fontSize: 11),
+                                  ),
+                                  selected: konaklamaVarMi,
+                                  onSelected:
+                                      (v) => setModalState(
+                                        () => konaklamaVarMi = v,
+                                      ),
+                                ),
+                                FilterChip(
+                                  label: const Text(
+                                    'Yemek İşverenden',
+                                    style: TextStyle(fontSize: 11),
+                                  ),
+                                  selected: yemekVarMi,
+                                  onSelected:
+                                      (v) =>
+                                          setModalState(() => yemekVarMi = v),
+                                ),
+                                FilterChip(
+                                  label: const Text(
+                                    'Ulaşım / Servis İşverenden',
+                                    style: TextStyle(fontSize: 11),
+                                  ),
+                                  selected: ulasimVarMi,
+                                  onSelected:
+                                      (v) =>
+                                          setModalState(() => ulasimVarMi = v),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+
+                            PanelGlassWidgets.buildInset(
+                              context: context,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              child: TextField(
+                                controller: ozelSartlarCtrl,
+                                maxLines: 2,
+                                decoration: const InputDecoration(
+                                  labelText:
+                                      'Özel Sözleşme Maddeleri / Ek Protokol Notları (İsteğe Bağlı)',
+                                  border: InputBorder.none,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // ALT EYLEM BUTONLARI
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFFB45309),
+                              side: const BorderSide(
+                                color: Color(0xFFD97706),
+                                width: 1.3,
+                              ),
+                              minimumSize: const Size(0, 46),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.picture_as_pdf_rounded,
+                              size: 18,
+                            ),
+                            label: const Text(
+                              'Sözleşme PDF İndir',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            onPressed: () async {
+                              final model = guncelModelOlustur();
+                              await SahaPdfServisi.pazarAnlasmaSozlesmesiPdfOlustur(
+                                anlasma: model,
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _themePrimary,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size(0, 46),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            icon:
+                                kaydediliyor
+                                    ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                    : const Icon(Icons.save_rounded, size: 18),
+                            label: const Text(
+                              'Şartları Kaydet & Gönder',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            onPressed:
+                                kaydediliyor
+                                    ? null
+                                    : () async {
+                                      setModalState(() => kaydediliyor = true);
+                                      final model = guncelModelOlustur();
+                                      final ozetMesaj =
+                                          '📋 [SÖZLEŞME ŞARTLARI GÜNCELLENDİ]\n'
+                                          '• Kapsam: ${model.ekipAdi} (${model.ekipKisiSayisi} Kişi)\n'
+                                          '• Proje: ${model.santiyeAdi}\n'
+                                          '• Birim Ücret: ${model.birimUcret.toStringAsFixed(0)} ₺/${model.birimMetni} (Miktar: ${model.tahminiIsMiktari.toStringAsFixed(0)})\n'
+                                          '• Sözleşme Türü: ${SantiyePazarIlani.sozlesmeTipiBasligi(model.sozlesmeTipi)}';
+                                      final yeniMesajlar = [
+                                        ...model.mesajlar,
+                                        {
+                                          'gonderenUid': benimUid,
+                                          'gonderenAd': benimAd,
+                                          'mesaj': ozetMesaj,
+                                          'tarih':
+                                              DateTime.now().toIso8601String(),
+                                        },
+                                      ];
+                                      final kaydedilecek = model.copyWith(
+                                        mesajlar: yeniMesajlar,
+                                      );
+                                      await servisi
+                                          .pazarAnlasmasiKaydetVeyaGuncelle(
+                                            kaydedilecek,
+                                          );
+                                      kaydedilenAnlasma = kaydedilecek;
+                                      if (mCtx.mounted) Navigator.pop(mCtx);
+                                      if (parentContext.mounted) {
+                                        ScaffoldMessenger.of(
+                                          parentContext,
+                                        ).showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Anlaşma ve sözleşme şartları kaydedilip karşı tarafa iletildi!',
+                                            ),
+                                            backgroundColor: Color(0xFF0F7C86),
+                                          ),
+                                        );
+                                      }
+                                    },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    return kaydedilenAnlasma;
+  }
+
   Future<void> _anlasmaOnayVeEkibeAktarModal({
     required BuildContext parentContext,
     required FirestoreServisi servisi,
@@ -2647,17 +4527,24 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
     required VoidCallback onTamamlandi,
   }) async {
     final isDark = Theme.of(parentContext).brightness == Brightness.dark;
-    final isCrew = anlasma.ekipKisiSayisi > 1;
+    bool ekipProjeyeModu =
+        anlasma.anlasmaTuru == 'ekip_projeye' || anlasma.ekipKisiSayisi > 1;
 
-    // İşverenin şantiyelerini yükle
+    // İşverenin şantiyelerini ve mevcut özel ekiplerini (kalfa kadrolarını) yükle
     List<Santiye> mevcutSantiyeler = [];
+    List<SantiyeOzelEkibi> mevcutOzelEkipler = [];
     try {
       mevcutSantiyeler = await servisi.getSantiyelerStream(widget.teamId).first;
+    } catch (_) {}
+    try {
+      mevcutOzelEkipler =
+          await servisi.getSantiyeOzelEkipleriStream(widget.teamId).first;
     } catch (_) {}
 
     String seciliSantiyeId = anlasma.santiyeId;
     String seciliSantiyeAdi =
         anlasma.santiyeAdi.isNotEmpty ? anlasma.santiyeAdi : 'Ana Şantiye';
+    bool yeniSantiyeOlusturModu = mevcutSantiyeler.isEmpty;
 
     if (seciliSantiyeId.isEmpty && mevcutSantiyeler.isNotEmpty) {
       final eslesen = mevcutSantiyeler.firstWhere(
@@ -2670,7 +4557,41 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
       seciliSantiyeAdi = eslesen.ad;
     }
 
+    String seciliHedefEkipId = anlasma.hedefOzelEkipId;
+    String seciliHedefEkipAdi = anlasma.hedefOzelEkipAdi;
+
     final santiyeAdiCtrl = TextEditingController(text: seciliSantiyeAdi);
+    final ekipAdiCtrl = TextEditingController(
+      text:
+          anlasma.ekipAdi.isNotEmpty
+              ? anlasma.ekipAdi
+              : '${InsaatKategorileri.baslikBul(anlasma.brans)} Ekibi',
+    );
+    final kisiSayisiCtrl = TextEditingController(
+      text: (anlasma.ekipKisiSayisi > 1 ? anlasma.ekipKisiSayisi : 4).toString(),
+    );
+    final birimUcretCtrl = TextEditingController(
+      text:
+          anlasma.birimUcret > 0
+              ? anlasma.birimUcret.toStringAsFixed(0)
+              : (ekipProjeyeModu ? '450' : '2200'),
+    );
+    final miktarCtrl = TextEditingController(
+      text:
+          anlasma.tahminiIsMiktari > 0
+              ? anlasma.tahminiIsMiktari.toStringAsFixed(0)
+              : '100',
+    );
+    final avansCtrl = TextEditingController(
+      text:
+          anlasma.avansTutari > 0
+              ? anlasma.avansTutari.toStringAsFixed(0)
+              : '0',
+    );
+    String seciliUcretTipi =
+        anlasma.ucretTipi.isNotEmpty
+            ? anlasma.ucretTipi
+            : (ekipProjeyeModu ? 'metrekare' : 'gunluk');
     bool yukleniyor = false;
 
     if (!parentContext.mounted) return;
@@ -2683,6 +4604,9 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
         return StatefulBuilder(
           builder: (context, setModalState) {
             return Container(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.90,
+              ),
               padding: EdgeInsets.fromLTRB(
                 16,
                 16,
@@ -2691,279 +4615,733 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
               ),
               child: PanelGlassWidgets.buildModalSheet(
                 context: context,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        PanelGlassWidgets.buildIconBadge(
-                          context: context,
-                          icon:
-                              isCrew
-                                  ? Icons.groups_rounded
-                                  : Icons.person_add_alt_1_rounded,
-                          accentColor: _themeContrastIcon,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                isCrew
-                                    ? 'Ekip Parantezi ile Dahil Et'
-                                    : 'Ustayı Şantiyeye Dahil Et',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                  color:
-                                      isDark
-                                          ? Colors.white
-                                          : const Color(0xFF102A43),
-                                ),
-                              ),
-                              Text(
-                                isCrew
-                                    ? '[${anlasma.ekipAdi}] (${anlasma.ekipKisiSayisi} Kişi)'
-                                    : '$karsiTarafAd • ${anlasma.brans}',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color:
-                                      isDark ? Colors.white70 : Colors.black54,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close_rounded, size: 20),
-                          onPressed: () => Navigator.pop(bCtx),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Bilgilendirme Kutusu
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0F7C86).withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: const Color(0xFF0F7C86).withValues(alpha: 0.25),
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
                         children: [
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.info_outline_rounded,
-                                size: 16,
-                                color: Color(0xFF0F7C86),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                isCrew
-                                    ? 'Ekip Entegrasyon Detayları'
-                                    : 'Personel Entegrasyon Detayları',
-                                style: const TextStyle(
-                                  fontSize: 12,
+                          PanelGlassWidgets.buildIconBadge(
+                            context: context,
+                            icon:
+                                ekipProjeyeModu
+                                    ? Icons.domain_add_rounded
+                                    : Icons.person_add_alt_1_rounded,
+                            accentColor: _themeContrastIcon,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  ekipProjeyeModu
+                                      ? 'Ekibi Projeye (Şantiyeye) Dahil Et'
+                                      : 'İşçiyi Ekibe & Puantaja Ekle',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w800,
+                                    color:
+                                        isDark
+                                            ? Colors.white
+                                            : const Color(0xFF102A43),
+                                  ),
+                                ),
+                                Text(
+                                  '$karsiTarafAd • ${InsaatKategorileri.baslikBul(anlasma.brans)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color:
+                                        isDark ? Colors.white70 : Colors.black54,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 20),
+                            onPressed: () => Navigator.pop(bCtx),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+
+                      // MOD SEÇİCİ: EKİBİ PROJEYE DAHİL ET vs İŞÇİYİ EKİBE EKLE
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ChoiceChip(
+                              label: const Text(
+                                'Ekibi Projeye Dahil Et',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFF0F7C86),
                                 ),
                               ),
-                            ],
+                              selected: ekipProjeyeModu,
+                              onSelected: (_) {
+                                setModalState(() => ekipProjeyeModu = true);
+                              },
+                            ),
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            isCrew
-                                ? '• İşçiler kadronuza "[${anlasma.ekipAdi}] $karsiTarafAd (${anlasma.ekipKisiSayisi} Kişi)" paranteziyle eklenecektir.\n• Şantiyeler sekmesinde bu ekibe özel hakediş, ilerleme ve puantaj yönetimi aktif olacaktır.\n• Ekip başının hesabına takım erişim yetkisi tanımlanacaktır.'
-                                : '• $karsiTarafAd, şantiyenizin İşçiler listesine usta olarak eklenecektir.\n• Günlük yevmiyesi veya anlaşma tutarı otomatik tanımlanacaktır.\n• Çalışanın hesabına şantiye yetkilendirmesi tanımlanacaktır.',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              height: 1.4,
-                              color: isDark ? Colors.white70 : Colors.black87,
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: ChoiceChip(
+                              label: const Text(
+                                'İşçiyi Ekibe / Kadroya Ekle',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              selected: !ekipProjeyeModu,
+                              onSelected: (_) {
+                                setModalState(() {
+                                  ekipProjeyeModu = false;
+                                  seciliUcretTipi = 'gunluk';
+                                });
+                              },
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 12),
+                      const SizedBox(height: 10),
 
-                    // Şantiye Seçimi
-                    Text(
-                      'Hedef Şantiye:',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: isDark ? Colors.white70 : Colors.black87,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    if (mevcutSantiyeler.isNotEmpty)
-                      PanelGlassWidgets.buildInset(
-                        context: context,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 2,
+                      // Bilgilendirme Kutusu
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0F7C86).withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: const Color(0xFF0F7C86).withValues(alpha: 0.25),
+                          ),
                         ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            value:
-                                mevcutSantiyeler.any(
-                                      (s) => s.id == seciliSantiyeId,
-                                    )
-                                    ? seciliSantiyeId
-                                    : mevcutSantiyeler.first.id,
-                            isExpanded: true,
-                            items:
-                                mevcutSantiyeler.map((s) {
-                                  return DropdownMenuItem<String>(
-                                    value: s.id,
-                                    child: Text(
-                                      s.ad,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  );
-                                }).toList(),
-                            onChanged: (val) {
-                              if (val != null) {
-                                final secilen = mevcutSantiyeler.firstWhere(
-                                  (s) => s.id == val,
-                                );
+                        child: Text(
+                          ekipProjeyeModu
+                              ? '• Taşeron ekip şantiyenize özel hakediş/metraj kartıyla dahil edilir ve puantaj listesine "[${ekipAdiCtrl.text}]" paranteziyle eklenir.'
+                              : '• Usta/işçi günlük yevmiyesiyle doğrudan puantaj kadronuza (veya seçtiğiniz kalfa ekibinin içine) dahil edilir.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            height: 1.35,
+                            color: isDark ? Colors.white70 : Colors.black87,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // 1. HEDEF PROJE / ŞANTİYE SEÇİMİ VEYA YENİ PROJE OLUŞTURMA
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Hedef Proje / Şantiye:',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: isDark ? Colors.white70 : Colors.black87,
+                            ),
+                          ),
+                          if (mevcutSantiyeler.isNotEmpty)
+                            InkWell(
+                              onTap: () {
                                 setModalState(() {
-                                  seciliSantiyeId = secilen.id ?? '';
-                                  seciliSantiyeAdi = secilen.ad;
-                                  santiyeAdiCtrl.text = secilen.ad;
+                                  yeniSantiyeOlusturModu =
+                                      !yeniSantiyeOlusturModu;
+                                  if (yeniSantiyeOlusturModu) {
+                                    seciliSantiyeId = '';
+                                    santiyeAdiCtrl.clear();
+                                  } else {
+                                    seciliSantiyeId =
+                                        mevcutSantiyeler.first.id ?? '';
+                                    seciliSantiyeAdi =
+                                        mevcutSantiyeler.first.ad;
+                                    santiyeAdiCtrl.text = seciliSantiyeAdi;
+                                  }
                                 });
-                              }
-                            },
-                          ),
-                        ),
-                      )
-                    else
-                      PanelGlassWidgets.buildInset(
-                        context: context,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 2,
-                        ),
-                        child: TextField(
-                          controller: santiyeAdiCtrl,
-                          decoration: const InputDecoration(
-                            hintText: 'Şantiye adı (Örn: Merkez Şantiye)',
-                            border: InputBorder.none,
-                          ),
-                          onChanged: (v) => seciliSantiyeAdi = v.trim(),
-                        ),
-                      ),
-                    const SizedBox(height: 16),
-
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0F7C86),
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size(double.infinity, 48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      icon:
-                          yukleniyor
-                              ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
+                              },
+                              child: Text(
+                                yeniSantiyeOlusturModu
+                                    ? 'Mevcut Şantiyelerden Seç'
+                                    : '+ Yeni Proje / Şantiye Oluştur',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: _themeContrastIcon,
                                 ),
-                              )
-                              : const Icon(Icons.handshake_rounded),
-                      label: Text(
-                        yukleniyor
-                            ? 'Dahil Ediliyor...'
-                            : 'Onayla & Şantiyeye Dahil Et',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 14,
-                        ),
+                              ),
+                            ),
+                        ],
                       ),
-                      onPressed:
-                          yukleniyor
-                              ? null
-                              : () async {
-                                setModalState(() => yukleniyor = true);
-                                try {
-                                  final ozelEkip =
-                                      isCrew
-                                          ? SantiyeOzelEkibi(
-                                            id: '',
-                                            ekipAdi: anlasma.ekipAdi,
-                                            brans: anlasma.brans,
-                                            ekipBasiAd: karsiTarafAd,
-                                            ekipBasiTelefon: karsiTarafTelefon,
-                                            ekipBasiUid: karsiTarafUid,
-                                            santiyeId: seciliSantiyeId,
-                                            santiyeAdi: seciliSantiyeAdi,
-                                            kisiSayisi: anlasma.ekipKisiSayisi,
-                                            anlasmaTipi: anlasma.ucretTipi,
-                                            isBirimi:
-                                                anlasma.isBirimi.isNotEmpty
-                                                    ? anlasma.isBirimi
-                                                    : anlasma.birimMetni,
-                                            birimUcret: anlasma.birimUcret,
-                                            toplamAnlasmaMiktari:
-                                                anlasma.ucretTipi == 'goturu'
-                                                    ? 100
-                                                    : anlasma.tahminiIsMiktari,
-                                            olusturulmaTarihi: DateTime.now(),
-                                          )
-                                          : null;
-
-                                  await servisi.pazarAnlasmasiniEkibeDahilEt(
-                                    isverenTeamId: widget.teamId,
-                                    uyeUid: karsiTarafUid,
-                                    uyeAd: karsiTarafAd,
-                                    uyeTelefon: karsiTarafTelefon,
-                                    ozelEkip: ozelEkip,
-                                    anlasma: anlasma,
-                                    hedefSantiyeId: seciliSantiyeId,
-                                    hedefSantiyeAdi: seciliSantiyeAdi,
-                                  );
-
-                                  if (bCtx.mounted) Navigator.pop(bCtx);
-                                  onTamamlandi();
-                                  if (parentContext.mounted) {
-                                    ScaffoldMessenger.of(
-                                      parentContext,
-                                    ).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          isCrew
-                                              ? '"${anlasma.ekipAdi}" ekibi Şantiyeler & İşçiler bölümüne eklendi!'
-                                              : '$karsiTarafAd işçi kadronuza eklendi!',
-                                        ),
-                                        backgroundColor: const Color(0xFF0F7C86),
+                      const SizedBox(height: 6),
+                      if (mevcutSantiyeler.isNotEmpty && !yeniSantiyeOlusturModu)
+                        PanelGlassWidgets.buildInset(
+                          context: context,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 2,
+                          ),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              value:
+                                  mevcutSantiyeler.any(
+                                        (s) => s.id == seciliSantiyeId,
+                                      )
+                                      ? seciliSantiyeId
+                                      : mevcutSantiyeler.first.id,
+                              isExpanded: true,
+                              items:
+                                  mevcutSantiyeler.map((s) {
+                                    return DropdownMenuItem<String>(
+                                      value: s.id,
+                                      child: Text(
+                                        s.ad,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
                                     );
-                                  }
-                                  widget.onEkibeAktarildi?.call();
-                                } catch (e) {
-                                  setModalState(() => yukleniyor = false);
-                                  if (parentContext.mounted) {
-                                    ScaffoldMessenger.of(
-                                      parentContext,
-                                    ).showSnackBar(
-                                      SnackBar(content: Text('Hata oluştu: $e')),
-                                    );
-                                  }
+                                  }).toList(),
+                              onChanged: (val) {
+                                if (val != null) {
+                                  final secilen = mevcutSantiyeler.firstWhere(
+                                    (s) => s.id == val,
+                                  );
+                                  setModalState(() {
+                                    seciliSantiyeId = secilen.id ?? '';
+                                    seciliSantiyeAdi = secilen.ad;
+                                    santiyeAdiCtrl.text = secilen.ad;
+                                  });
                                 }
                               },
-                    ),
-                  ],
+                            ),
+                          ),
+                        )
+                      else
+                        PanelGlassWidgets.buildInset(
+                          context: context,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 2,
+                          ),
+                          child: TextField(
+                            controller: santiyeAdiCtrl,
+                            decoration: const InputDecoration(
+                              hintText:
+                                  'Yeni Proje / Şantiye Adı (Örn: Çankaya Konutları)',
+                              border: InputBorder.none,
+                            ),
+                            onChanged: (v) => seciliSantiyeAdi = v.trim(),
+                          ),
+                        ),
+                      const SizedBox(height: 10),
+
+                      // 2. MODA ÖZEL ALANLAR
+                      if (ekipProjeyeModu) ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 2,
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: TextField(
+                                  controller: ekipAdiCtrl,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Taşeron Ekip Adı',
+                                    border: InputBorder.none,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: TextField(
+                                  controller: kisiSayisiCtrl,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: const [
+                                    SayiFormatlayici(ondalikIzinli: false),
+                                  ],
+                                  decoration: const InputDecoration(
+                                    labelText: 'Kişi Sayısı',
+                                    border: InputBorder.none,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    value: seciliUcretTipi,
+                                    isExpanded: true,
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: 'metrekare',
+                                        child: Text('m² Hesabı'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'ton',
+                                        child: Text('Ton Hesabı'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'daire',
+                                        child: Text('Daire Başı'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'oda',
+                                        child: Text('Oda Başı'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'adet',
+                                        child: Text('Adet Hesabı'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'gunluk',
+                                        child: Text('Günlük Yevmiye'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'goturu',
+                                        child: Text('Götürü Paket'),
+                                      ),
+                                    ],
+                                    onChanged: (v) {
+                                      if (v != null) {
+                                        setModalState(
+                                          () => seciliUcretTipi = v,
+                                        );
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: TextField(
+                                  controller: birimUcretCtrl,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                  inputFormatters: const [SayiFormatlayici()],
+                                  decoration: const InputDecoration(
+                                    labelText: 'Birim Ücret (₺)',
+                                    border: InputBorder.none,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: TextField(
+                                  controller: miktarCtrl,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                  inputFormatters: const [SayiFormatlayici()],
+                                  decoration: const InputDecoration(
+                                    labelText: 'Toplam İş Miktarı',
+                                    border: InputBorder.none,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: TextField(
+                                  controller: avansCtrl,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                  inputFormatters: const [SayiFormatlayici()],
+                                  decoration: const InputDecoration(
+                                    labelText: 'Başlangıç Avansı (₺)',
+                                    border: InputBorder.none,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ] else ...[
+                        // İŞÇİYİ EKİBE / PUANTAJA EKLE MODU
+                        if (mevcutOzelEkipler.isNotEmpty) ...[
+                          Text(
+                            'Dahil Edilecek Kalfa / Taşeron Ekibi (İsteğe Bağlı):',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: isDark ? Colors.white70 : Colors.black87,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          PanelGlassWidgets.buildInset(
+                            context: context,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 2,
+                            ),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<String>(
+                                value:
+                                    mevcutOzelEkipler.any(
+                                          (e) => e.id == seciliHedefEkipId,
+                                        )
+                                        ? seciliHedefEkipId
+                                        : '',
+                                isExpanded: true,
+                                items: [
+                                  const DropdownMenuItem<String>(
+                                    value: '',
+                                    child: Text(
+                                      'Doğrudan Şantiye İşçi Kadrosuna Ekle (Bağımsız Usta)',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  ...mevcutOzelEkipler.map(
+                                    (e) => DropdownMenuItem<String>(
+                                      value: e.id,
+                                      child: Text(
+                                        '[${e.ekipAdi}] (${e.kisiSayisi} Kişi • ${e.santiyeAdi})',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                onChanged: (val) {
+                                  setModalState(() {
+                                    seciliHedefEkipId = val ?? '';
+                                    if (seciliHedefEkipId.isNotEmpty) {
+                                      final e = mevcutOzelEkipler.firstWhere(
+                                        (x) => x.id == seciliHedefEkipId,
+                                      );
+                                      seciliHedefEkipAdi = e.ekipAdi;
+                                    } else {
+                                      seciliHedefEkipAdi = '';
+                                    }
+                                  });
+                                },
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        Row(
+                          children: [
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: TextField(
+                                  controller: birimUcretCtrl,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                  inputFormatters: const [SayiFormatlayici()],
+                                  decoration: const InputDecoration(
+                                    labelText: 'Anlaşılan Günlük Yevmiye (₺)',
+                                    border: InputBorder.none,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: TextField(
+                                  controller: avansCtrl,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                  inputFormatters: const [SayiFormatlayici()],
+                                  decoration: const InputDecoration(
+                                    labelText: 'İşe Giriş Avansı (₺)',
+                                    border: InputBorder.none,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+
+                      // SÖZLEŞME PDF KISAYOL BUTONU
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFB45309),
+                          side: const BorderSide(color: Color(0xFFD97706)),
+                          minimumSize: const Size(double.infinity, 42),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon: const Icon(
+                          Icons.picture_as_pdf_rounded,
+                          size: 17,
+                        ),
+                        label: const Text(
+                          'Anlaşma Şartlarını Düzenle & Noter Sözleşme PDF İndir',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        onPressed: () async {
+                          final guncel =
+                              await _sozlesmeVeAnlasmaSartlariModalAc(
+                                parentContext: context,
+                                servisi: servisi,
+                                anlasma: anlasma.copyWith(
+                                  anlasmaTuru:
+                                      ekipProjeyeModu
+                                          ? 'ekip_projeye'
+                                          : 'isci_ekibe',
+                                  santiyeId: seciliSantiyeId,
+                                  santiyeAdi:
+                                      santiyeAdiCtrl.text.trim().isNotEmpty
+                                          ? santiyeAdiCtrl.text.trim()
+                                          : seciliSantiyeAdi,
+                                ),
+                                benimUid: benimUid,
+                                benimAd: benimAd,
+                              );
+                          if (guncel != null) {
+                            anlasma = guncel;
+                            setModalState(() {});
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 10),
+
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF0F7C86),
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size(double.infinity, 48),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        icon:
+                            yukleniyor
+                                ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                                : const Icon(Icons.handshake_rounded),
+                        label: Text(
+                          yukleniyor
+                              ? 'Aktarılıyor...'
+                              : (ekipProjeyeModu
+                                  ? 'Onayla & Ekibi Projeye Dahil Et'
+                                  : 'Onayla & İşçiyi Ekibe Ekle'),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                        onPressed:
+                            yukleniyor
+                                ? null
+                                : () async {
+                                  setModalState(() => yukleniyor = true);
+                                  try {
+                                    final double bUcret =
+                                        Formatlayici.tryParse(
+                                          birimUcretCtrl.text,
+                                        ) ??
+                                        anlasma.birimUcret;
+                                    final double miktar =
+                                        Formatlayici.tryParse(
+                                          miktarCtrl.text,
+                                        ) ??
+                                        anlasma.tahminiIsMiktari;
+                                    final double avans = Formatlayici.parse(
+                                      avansCtrl.text,
+                                    );
+                                    final int kisi =
+                                        ekipProjeyeModu
+                                            ? (Formatlayici.intTryParse(
+                                                  kisiSayisiCtrl.text,
+                                                ) ??
+                                                anlasma.ekipKisiSayisi)
+                                            : 1;
+                                    final String hedefProjeAdi =
+                                        santiyeAdiCtrl.text.trim().isNotEmpty
+                                            ? santiyeAdiCtrl.text.trim()
+                                            : seciliSantiyeAdi;
+
+                                    final guncelAnlasma = anlasma.copyWith(
+                                      anlasmaTuru:
+                                          ekipProjeyeModu
+                                              ? 'ekip_projeye'
+                                              : 'isci_ekibe',
+                                      ekipAdi:
+                                          ekipAdiCtrl.text.trim().isNotEmpty
+                                              ? ekipAdiCtrl.text.trim()
+                                              : anlasma.ekipAdi,
+                                      ekipKisiSayisi: kisi < 1 ? 1 : kisi,
+                                      ucretTipi: seciliUcretTipi,
+                                      birimUcret: bUcret,
+                                      tahminiIsMiktari: miktar,
+                                      avansTutari: avans,
+                                      hedefOzelEkipId: seciliHedefEkipId,
+                                      hedefOzelEkipAdi: seciliHedefEkipAdi,
+                                    );
+
+                                    final ozelEkip =
+                                        ekipProjeyeModu
+                                            ? SantiyeOzelEkibi(
+                                              id: '',
+                                              ekipAdi: guncelAnlasma.ekipAdi,
+                                              brans: guncelAnlasma.brans,
+                                              ekipBasiAd: karsiTarafAd,
+                                              ekipBasiTelefon:
+                                                  karsiTarafTelefon,
+                                              ekipBasiUid: karsiTarafUid,
+                                              santiyeId: seciliSantiyeId,
+                                              santiyeAdi: hedefProjeAdi,
+                                              kisiSayisi:
+                                                  guncelAnlasma.ekipKisiSayisi <
+                                                          2
+                                                      ? 2
+                                                      : guncelAnlasma
+                                                          .ekipKisiSayisi,
+                                              anlasmaTipi:
+                                                  guncelAnlasma.ucretTipi,
+                                              isBirimi:
+                                                  guncelAnlasma
+                                                          .isBirimi
+                                                          .isNotEmpty
+                                                      ? guncelAnlasma.isBirimi
+                                                      : guncelAnlasma
+                                                          .birimMetni,
+                                              birimUcret:
+                                                  guncelAnlasma.birimUcret,
+                                              toplamAnlasmaMiktari:
+                                                  guncelAnlasma.ucretTipi ==
+                                                          'goturu'
+                                                      ? 100
+                                                      : guncelAnlasma
+                                                          .tahminiIsMiktari,
+                                              olusturulmaTarihi: DateTime.now(),
+                                            )
+                                            : null;
+
+                                    await servisi.pazarAnlasmasiniEkibeDahilEt(
+                                      isverenTeamId: widget.teamId,
+                                      uyeUid: karsiTarafUid,
+                                      uyeAd: karsiTarafAd,
+                                      uyeTelefon: karsiTarafTelefon,
+                                      ozelEkip: ozelEkip,
+                                      anlasma: guncelAnlasma,
+                                      hedefSantiyeId: seciliSantiyeId,
+                                      hedefSantiyeAdi: hedefProjeAdi,
+                                    );
+
+                                    if (bCtx.mounted) Navigator.pop(bCtx);
+                                    onTamamlandi();
+                                    if (parentContext.mounted) {
+                                      ScaffoldMessenger.of(
+                                        parentContext,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            ekipProjeyeModu
+                                                ? '"${guncelAnlasma.ekipAdi}" ekibi "$hedefProjeAdi" projesine dahil edildi!'
+                                                : '$karsiTarafAd ${seciliHedefEkipAdi.isNotEmpty ? "[$seciliHedefEkipAdi] ekibine ve " : ""}işçi kadronuza eklendi!',
+                                          ),
+                                          backgroundColor: const Color(
+                                            0xFF0F7C86,
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    widget.onEkibeAktarildi?.call();
+                                  } catch (e) {
+                                    setModalState(() => yukleniyor = false);
+                                    if (parentContext.mounted) {
+                                      ScaffoldMessenger.of(
+                                        parentContext,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text('Hata oluştu: $e'),
+                                        ),
+                                      );
+                                    }
+                                  }
+                                },
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -3023,26 +5401,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
       }
     });
 
-    final guncel = PazarAnlasmaTeklifi(
-      id: anlasma.id,
-      ilanId: anlasma.ilanId,
-      ilanBaslik: anlasma.ilanBaslik,
-      gonderenUid: anlasma.gonderenUid,
-      gonderenAd: anlasma.gonderenAd,
-      gonderenTelefon: anlasma.gonderenTelefon,
-      gonderenTeamId: anlasma.gonderenTeamId,
-      aliciUid: anlasma.aliciUid,
-      aliciAd: anlasma.aliciAd,
-      aliciTelefon: anlasma.aliciTelefon,
-      brans: anlasma.brans,
-      ekipAdi: anlasma.ekipAdi,
-      santiyeId: anlasma.santiyeId,
-      santiyeAdi: anlasma.santiyeAdi,
-      ucretTipi: anlasma.ucretTipi,
-      birimUcret: anlasma.birimUcret,
-      tahminiIsMiktari: anlasma.tahminiIsMiktari,
-      ekipKisiSayisi: anlasma.ekipKisiSayisi,
-      durum: anlasma.durum,
+    final guncel = anlasma.copyWith(
       mesajlar: guncelMesajlar,
       guncellenmeTarihi: DateTime.now(),
     );
@@ -3060,32 +5419,6 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
     required SantiyePazarIlani ilan,
     KullaniciSahaProfili? benimProfil,
   }) async {
-    // Rol Güvenliği: Müteahhit olan biri iş teklifi alamaz / iş alamaz
-    if (benimProfil?.kullaniciTipi == KullaniciRolu.muteahhit &&
-        ilan.ilanKategorisi == 'is_ilani') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Müteahhit kimliğiyle iş teklifi alamaz veya iş alamazsınız. Müteahhitler yalnızca usta/taşeron kiralayabilir.',
-          ),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-      return;
-    }
-    // Rol Güvenliği: Müteahhit olan biri iş teklifi alamaz / iş alamaz
-    if (benimProfil?.kullaniciTipi == KullaniciRolu.muteahhit &&
-        ilan.ilanKategorisi == 'is_ilani') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Müteahhit kimliğiyle iş teklifi alamaz veya iş alamazsınız. Müteahhitler yalnızca usta/taşeron kiralayabilir.',
-          ),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-      return;
-    }
 
     final ekipAdiCtrl = TextEditingController(
       text: _bransdanEkipAdiUret(ilan.brans, ilan.arananSeviye),
@@ -3261,6 +5594,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                     const TextInputType.numberWithOptions(
                                       decimal: true,
                                     ),
+                                inputFormatters: const [SayiFormatlayici()],
                                 decoration: InputDecoration(
                                   labelText:
                                       seciliUcretTipi == 'metrekare'
@@ -3301,6 +5635,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                   keyboardType: const TextInputType.numberWithOptions(
                                     decimal: true,
                                   ),
+                                  inputFormatters: const [SayiFormatlayici()],
                                   decoration: InputDecoration(
                                     labelText: seciliUcretTipi == 'oda'
                                         ? 'Toplam Oda Sayısı (Örn: 20)'
@@ -3328,6 +5663,9 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                               child: TextField(
                                 controller: kisiSayisiCtrl,
                                 keyboardType: TextInputType.number,
+                                inputFormatters: const [
+                                  SayiFormatlayici(ondalikIzinli: false),
+                                ],
                                 decoration: const InputDecoration(
                                   labelText: 'Ekip Kişi Sayısı',
                                   border: InputBorder.none,
@@ -3409,23 +5747,15 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                   if (mesajCtrl.text.trim().isEmpty) return;
                                   setModalState(() => gonderiliyor = true);
 
-                                  final ucret =
-                                      double.tryParse(
-                                        ucretCtrl.text
-                                            .replaceAll(',', '.')
-                                            .trim(),
-                                      ) ??
-                                      0;
+                                  final ucret = Formatlayici.parse(
+                                    ucretCtrl.text,
+                                  );
                                   final miktar =
-                                      double.tryParse(
-                                        miktarCtrl.text
-                                            .replaceAll(',', '.')
-                                            .trim(),
-                                      ) ??
+                                      Formatlayici.tryParse(miktarCtrl.text) ??
                                       1.0;
                                   final kisi =
-                                      int.tryParse(
-                                        kisiSayisiCtrl.text.trim(),
+                                      Formatlayici.intTryParse(
+                                        kisiSayisiCtrl.text,
                                       ) ??
                                       1;
                                   final anlasmaId =
@@ -3695,7 +6025,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
     );
   }
 
-  /// YENİ İLAN YAYINLAMA MODALI (Row Overflow Düzeltildi - Expanded eklendi)
+  /// YENİ İLAN YAYINLAMA MODALI (4 Persona Destekli & Küçük Ekran Overflow Korumalı)
   Future<void> _yeniIlanDialogAc(
     BuildContext context,
     FirestoreServisi servisi,
@@ -3706,73 +6036,117 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
     final baslikCtrl = TextEditingController();
     final aciklamaCtrl = TextEditingController();
     final tahminiMiktarCtrl = TextEditingController(text: '3.000 m²');
-    final ucretTutariCtrl = TextEditingController(text: '400');
+    final ucretTutariCtrl = TextEditingController(text: '450');
     final telefonCtrl = TextEditingController(text: profil.telefon);
     final ekipKisiCtrl = TextEditingController(text: '6');
     final sirketAdiCtrl = TextEditingController(text: profil.sirketAdi);
     final makineKapasiteCtrl = TextEditingController();
     final webSitesiCtrl = TextEditingController(text: profil.webSitesi);
+    final yapiDetayiCtrl = TextEditingController();
+    final isSuresiCtrl = TextEditingController(text: '45 İş Günü');
+    final ekipKadroCtrl = TextEditingController();
+    final mesaiPolitikasiCtrl = TextEditingController(
+      text: 'Mesai + Pazar Çift Yevmiye',
+    );
+    final kampanyaCtrl = TextEditingController();
+    final fiyatListesiCtrl = TextEditingController();
     final List<String> fotograflar = List<String>.from(profil.fotograflar);
 
-    int seciliIlanSuresiGun = 3; // 3 gün (ücretsiz), 7 gün (1 hafta), 14 gün (2 hafta), 30 gün (1 ay)
+    // İşverenin şantiyelerini yükle (Müteahhit projeye ilan bağlayabilsin)
+    List<Santiye> mevcutSantiyeler = [];
+    if (widget.teamId.isNotEmpty) {
+      try {
+        mevcutSantiyeler =
+            await servisi.getSantiyelerStream(widget.teamId).first;
+      } catch (_) {}
+    }
+    String seciliBagliSantiyeId = '';
+    String seciliBagliSantiyeAdi = '';
+
+    int seciliIlanSuresiGun = 3;
     bool oneCikarildiMi = false;
     bool fotoYukleniyor = false;
 
     final limitDurumu = KullaniciIlanLimitServisi.limitHesapla(mevcutIlanlar);
 
+    // 0: Müteahhit (Projeye Ekip/Usta Arıyorum)
+    // 3: Kalfa / Ekip Başı (Ekibime İşçi/Usta Arıyorum)
+    // 1: Usta / Ekip (İş Arıyorum)
+    // 2: Firma / Tedarikçi (Reklam & Şirket Vitrini)
     int seciliMod =
         profil.kullaniciTipi == KullaniciRolu.muteahhit
             ? 0
-            : (profil.kullaniciTipi == KullaniciRolu.taseronKalfa ||
-                    profil.kullaniciTipi == KullaniciRolu.isciUsta
-                ? 1
-                : 0);
+            : (profil.kullaniciTipi == KullaniciRolu.taseronKalfa ? 3 : 1);
 
     String seciliInsaatKategorisi = 'kalip_demir';
-    String seciliArananTur = 'ekip';
+    String seciliArananTur = seciliMod == 3 ? 'usta' : 'ekip';
     String seciliProjeTipi = 'konut';
     String seciliSgkDurumu = 'sgk_yapilacak';
     String seciliAletDurumu = 'santiyeden';
     String seciliOdemePeriyodu = 'haftalik';
+    String seciliOdemeYontemi = 'nakit_havale';
+    String seciliSozlesmeTipi = 'resmi_taseron';
+    String seciliMusaitlik = 'hemen_bosta';
+    String seciliFirmaTuru = 'taseron_firma';
+    String seciliHizmetBolgesi = 'Bölgesel (Çevre İller)';
     String seciliBaslamaTarihi = 'hemen';
     String seciliDeneyim = '3-5 Yıl';
     String seciliSehir = profil.sehir.isNotEmpty ? profil.sehir : 'İstanbul';
-    String ucretTipi = 'metrekare';
+    String seciliIlce = '';
+    String ucretTipi = seciliMod == 3 ? 'gunluk' : 'metrekare';
 
     bool konaklamaVarMi = true;
     bool yemekVarMi = true;
     bool ulasimServisVarMi = true;
     bool isgKkdSaglanacakMi = true;
-    bool fazlaMesaiVarMi = false;
+    bool fazlaMesaiVarMi = true;
     bool avansImkaniVarMi = true;
     bool belgeGerekliMi = false;
+    bool faturaGerekliMi = false;
+    bool teminatKesintisiVarMi = false;
+    bool kurumsalFaturaVarMi = true;
     bool acilMi = false;
     bool sehirDisinaGiderMi = true;
     bool kaydediliyor = false;
 
+    final Set<String> seciliEkipmanlar = {'Kendi El Aletleri Tam'};
+    final Set<String> seciliSertifikalar = {'SGK Girişine Uygun'};
+
     final ilAdlari = TurkiyeIlIlce.iller.map((e) => e['il'] as String).toList();
+    List<String> aktifIlceler() {
+      final ilMap = TurkiyeIlIlce.iller.firstWhere(
+        (e) => e['il'] == seciliSehir,
+        orElse: () => {'ilceler': <String>[]},
+      );
+      return List<String>.from(ilMap['ilceler'] as List? ?? const []);
+    }
 
     void baslikOnerisiUret(StateSetter setModalState) {
       final katBaslik = InsaatKategorileri.kategoriAdi(seciliInsaatKategorisi);
+      final ilIlce =
+          seciliIlce.isNotEmpty ? '$seciliSehir/$seciliIlce' : seciliSehir;
       if (seciliMod == 0) {
         if (seciliArananTur == 'normal_isci' ||
             seciliInsaatKategorisi == 'duz_isci') {
           baslikCtrl.text =
-              '$seciliSehir Şantiyesine Günlük Yevmiyeli Düz İşçi Aranıyor';
+              '$ilIlce Projesine Günlük Yevmiyeli Saha İşçisi Aranıyor';
         } else if (seciliArananTur == 'ekip') {
           baslikCtrl.text =
-              '$seciliSehir Projesine Metrekare Usulü $katBaslik Aranıyor';
+              '$ilIlce Projesine Sözleşmeli $katBaslik Ekibi Aranıyor';
         } else {
           baslikCtrl.text =
-              '$seciliSehir Şantiyemize Deneyimli $katBaslik Aranıyor';
+              '$ilIlce Şantiyemize Deneyimli $katBaslik Ustası Aranıyor';
         }
+      } else if (seciliMod == 3) {
+        baslikCtrl.text =
+            '$ilIlce Şantiyemizdeki $katBaslik Ekibimize Usta / İşçi Aranıyor';
       } else if (seciliMod == 1) {
         if (seciliArananTur == 'ekip') {
           baslikCtrl.text =
-              '${ekipKisiCtrl.text} Kişilik Tecrübeli $katBaslik Ekibi İş Arıyor';
+              '${ekipKisiCtrl.text} Kişilik Hazır $katBaslik Ekibi (Proje Arıyoruz)';
         } else if (seciliArananTur == 'normal_isci') {
           baslikCtrl.text =
-              '$seciliSehir Genelinde Şantiyede Çalışacak Düz İşçi (İş Arıyorum)';
+              '$ilIlce Genelinde Şantiyede Çalışacak Düz İşçi (İş Arıyorum)';
         } else {
           baslikCtrl.text =
               '$seciliDeneyim Tecrübeli $katBaslik Ustası (İş Arıyorum)';
@@ -3781,8 +6155,8 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
         final sirket =
             sirketAdiCtrl.text.trim().isNotEmpty
                 ? sirketAdiCtrl.text.trim()
-                : 'Taşeron Şirketimiz';
-        baslikCtrl.text = '$sirket • $katBaslik & Taahhüt Hizmetleri';
+                : 'Kurumsal Firmamız';
+        baslikCtrl.text = '$sirket • $katBaslik & Tedarik / Kiralama';
       }
       setModalState(() {});
     }
@@ -3795,16 +6169,17 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
         return StatefulBuilder(
           builder: (context, setModalState) {
             final isDark = Theme.of(context).brightness == Brightness.dark;
+            final ilceListesi = aktifIlceler();
 
             return Container(
               constraints: BoxConstraints(
                 maxHeight: MediaQuery.sizeOf(context).height * 0.92,
               ),
               padding: EdgeInsets.fromLTRB(
-                16,
-                16,
-                16,
-                MediaQuery.viewInsetsOf(context).bottom + 20,
+                14,
+                14,
+                14,
+                MediaQuery.viewInsetsOf(context).bottom + 18,
               ),
               child: PanelGlassWidgets.buildModalSheet(
                 context: context,
@@ -3813,7 +6188,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // ÜST BAR - OVERFLOW FIXED: Expanded kullanılarak sağdaki taşma çözüldü!
+                      // ÜST BAR
                       Row(
                         children: [
                           PanelGlassWidgets.buildIconBadge(
@@ -3828,7 +6203,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 16.5,
+                                fontSize: 16,
                                 fontWeight: FontWeight.w800,
                                 color:
                                     isDark
@@ -3838,12 +6213,12 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                             ),
                           ),
                           IconButton(
-                            icon: Icon(Icons.close_rounded, size: 20),
+                            icon: const Icon(Icons.close_rounded, size: 20),
                             onPressed: () => Navigator.pop(ctx),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
 
                       // İlan Hakları & Limit Durumu Kartı
                       Container(
@@ -3872,9 +6247,10 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                   ? Icons.assignment_turned_in_rounded
                                   : Icons.warning_amber_rounded,
                               size: 18,
-                              color: limitDurumu.yayinlayabilirMi
-                                  ? const Color(0xFF0F7C86)
-                                  : Colors.red,
+                              color:
+                                  limitDurumu.yayinlayabilirMi
+                                      ? const Color(0xFF0F7C86)
+                                      : Colors.red,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
@@ -3882,22 +6258,31 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'İlan Yayınlama Haklarınız: Haftalık ${limitDurumu.kalanHaftalikHak}/1 • Aylık ${limitDurumu.kalanAylikHak}/4',
+                                    'İlan Haklarınız: Haftalık ${limitDurumu.kalanHaftalikHak}/1 • Aylık ${limitDurumu.kalanAylikHak}/4',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 12,
+                                      fontSize: 11.5,
                                       fontWeight: FontWeight.w800,
-                                      color: limitDurumu.yayinlayabilirMi
-                                          ? const Color(0xFF0F7C86)
-                                          : Colors.red,
+                                      color:
+                                          limitDurumu.yayinlayabilirMi
+                                              ? const Color(0xFF0F7C86)
+                                              : Colors.red,
                                     ),
                                   ),
                                   Text(
                                     limitDurumu.yayinlayabilirMi
-                                        ? 'Standart üyelikle haftada 1 ücretsiz, ayda en fazla 4 ilan açabilirsiniz.'
-                                        : (limitDurumu.engelMesaji ?? 'Kota doldu.'),
+                                        ? 'İlan amacınızı seçerek müteahhit, kalfa, usta veya firma ilanı açabilirsiniz.'
+                                        : (limitDurumu.engelMesaji ??
+                                            'Kota doldu.'),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 10.5,
-                                      color: isDark ? Colors.white60 : Colors.black54,
+                                      color:
+                                          isDark
+                                              ? Colors.white60
+                                              : Colors.black54,
                                     ),
                                   ),
                                 ],
@@ -3907,80 +6292,97 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                         ),
                       ),
 
-                      // İlan Amacı Seçici (3 Mod)
+                      // 4 PERSONA İLAN AMACI SEÇİCİ (2x2 Grid - Küçük ekranlarda asla taşmaz!)
+                      Text(
+                        'İlan Veren Rolü & İlan Amacı Seçin',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: _themeContrastIcon,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                       PanelGlassWidgets.buildInset(
                         context: context,
-                        padding: const EdgeInsets.all(4),
-                        child: Row(
+                        padding: const EdgeInsets.all(6),
+                        child: Column(
                           children: [
-                            _buildModTabItem(
-                              label: 'İş Veriyorum',
-                              subLabel: 'İşçi & Ekip Ara',
-                              icon: Icons.hail_rounded,
-                              selected: seciliMod == 0,
-                              onTap: () {
-                                if (profil.kullaniciTipi == KullaniciRolu.isciUsta) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Usta/İşçi kimliğiyle iş veren ilanı açılamaz. İş ilanı vermek için taşeron veya müteahhit profili gereklidir.',
-                                      ),
-                                      backgroundColor: Colors.orange,
-                                    ),
-                                  );
-                                  return;
-                                }
-                                setModalState(() {
-                                  seciliMod = 0;
-                                  baslikOnerisiUret(setModalState);
-                                });
-                              },
+                            Row(
+                              children: [
+                                _buildModTabItem(
+                                  label: 'Projeme Ekip Ara',
+                                  subLabel: 'Müteahhit / İşveren',
+                                  icon: Icons.apartment_rounded,
+                                  selected: seciliMod == 0,
+                                  onTap: () {
+                                    setModalState(() {
+                                      seciliMod = 0;
+                                      seciliArananTur = 'ekip';
+                                      ucretTipi = 'metrekare';
+                                      baslikOnerisiUret(setModalState);
+                                    });
+                                  },
+                                ),
+                                const SizedBox(width: 6),
+                                _buildModTabItem(
+                                  label: 'Ekibime İşçi Ara',
+                                  subLabel: 'Kalfa / Ekip Başı',
+                                  icon: Icons.groups_rounded,
+                                  selected: seciliMod == 3,
+                                  onTap: () {
+                                    setModalState(() {
+                                      seciliMod = 3;
+                                      seciliArananTur = 'usta';
+                                      ucretTipi = 'gunluk';
+                                      ucretTutariCtrl.text = '2500';
+                                      ekipKisiCtrl.text = '2';
+                                      baslikOnerisiUret(setModalState);
+                                    });
+                                  },
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 4),
-                            _buildModTabItem(
-                              label: 'İş Arıyorum',
-                              subLabel: 'Usta & Ekip',
-                              icon: Icons.handyman_rounded,
-                              selected: seciliMod == 1,
-                              onTap: () {
-                                if (profil.kullaniciTipi == KullaniciRolu.muteahhit) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Müteahhit kimliğiyle iş arama ilanı açılamaz. Müteahhitler sadece iş ilanı verebilir veya şirket vitrini oluşturabilir.',
-                                      ),
-                                      backgroundColor: Colors.orange,
-                                    ),
-                                  );
-                                  return;
-                                }
-                                setModalState(() {
-                                  seciliMod = 1;
-                                  baslikOnerisiUret(setModalState);
-                                });
-                              },
-                            ),
-                            const SizedBox(width: 4),
-                            _buildModTabItem(
-                              label: 'Şirket Vitrini',
-                              subLabel: 'Taşeron & Kiralık',
-                              icon: Icons.domain_rounded,
-                              selected: seciliMod == 2,
-                              onTap: () {
-                                setModalState(() {
-                                  seciliMod = 2;
-                                  baslikOnerisiUret(setModalState);
-                                });
-                              },
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                _buildModTabItem(
+                                  label: 'İş / Proje Arıyorum',
+                                  subLabel: 'Usta & Hazır Ekip',
+                                  icon: Icons.handyman_rounded,
+                                  selected: seciliMod == 1,
+                                  onTap: () {
+                                    setModalState(() {
+                                      seciliMod = 1;
+                                      baslikOnerisiUret(setModalState);
+                                    });
+                                  },
+                                ),
+                                const SizedBox(width: 6),
+                                _buildModTabItem(
+                                  label: 'Firma & Tedarik',
+                                  subLabel: 'Reklam & Kiralama',
+                                  icon: Icons.domain_rounded,
+                                  selected: seciliMod == 2,
+                                  onTap: () {
+                                    setModalState(() {
+                                      seciliMod = 2;
+                                      baslikOnerisiUret(setModalState);
+                                    });
+                                  },
+                                ),
+                              ],
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
 
-                      if (seciliMod == 0) ...[
+                      // PERSONAYA GÖRE ALT SEÇİM
+                      if (seciliMod == 0 || seciliMod == 3) ...[
                         Text(
-                          'Kimi Arıyorsunuz?',
+                          seciliMod == 0
+                              ? 'Projeniz İçin Kimi Arıyorsunuz?'
+                              : 'Ekibinize Hangi Kadroyu Arıyorsunuz?',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
@@ -3992,9 +6394,32 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                           spacing: 6,
                           runSpacing: 6,
                           children: [
+                            if (seciliMod == 0)
+                              _buildFilterChoiceChip(
+                                icon: Icons.groups_rounded,
+                                label: 'Taşeron / Usta Ekibi',
+                                selected: seciliArananTur == 'ekip',
+                                onTap:
+                                    () => setModalState(() {
+                                      seciliArananTur = 'ekip';
+                                      ucretTipi = 'metrekare';
+                                      baslikOnerisiUret(setModalState);
+                                    }),
+                              ),
+                            _buildFilterChoiceChip(
+                              icon: Icons.handyman_rounded,
+                              label: 'Kıdemli Usta / Kalfa',
+                              selected: seciliArananTur == 'usta',
+                              onTap:
+                                  () => setModalState(() {
+                                    seciliArananTur = 'usta';
+                                    ucretTipi = 'gunluk';
+                                    baslikOnerisiUret(setModalState);
+                                  }),
+                            ),
                             _buildFilterChoiceChip(
                               icon: Icons.engineering_rounded,
-                              label: 'Genel Şantiye Düz İşçisi',
+                              label: 'Saha Düz İşçi / Yevmiyeci',
                               selected: seciliArananTur == 'normal_isci',
                               onTap:
                                   () => setModalState(() {
@@ -4005,29 +6430,8 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                   }),
                             ),
                             _buildFilterChoiceChip(
-                              icon: Icons.groups_rounded,
-                              label: 'Taşeron / Usta Ekibi',
-                              selected: seciliArananTur == 'ekip',
-                              onTap:
-                                  () => setModalState(() {
-                                    seciliArananTur = 'ekip';
-                                    ucretTipi = 'metrekare';
-                                    baslikOnerisiUret(setModalState);
-                                  }),
-                            ),
-                            _buildFilterChoiceChip(
-                              icon: Icons.handyman_rounded,
-                              label: 'Kıdemli Usta / Kalfa',
-                              selected: seciliArananTur == 'usta',
-                              onTap:
-                                  () => setModalState(() {
-                                    seciliArananTur = 'usta';
-                                    baslikOnerisiUret(setModalState);
-                                  }),
-                            ),
-                            _buildFilterChoiceChip(
                               icon: Icons.agriculture_rounded,
-                              label: 'İş Makinesi Operatörü',
+                              label: 'Makine / Vinç Operatörü',
                               selected: seciliArananTur == 'operator',
                               onTap:
                                   () => setModalState(() {
@@ -4040,7 +6444,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                         ),
                       ] else if (seciliMod == 1) ...[
                         Text(
-                          'Profiliniz / Statünüz',
+                          'Çalışma Şekliniz / Statünüz',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
@@ -4059,16 +6463,22 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                               onTap:
                                   () => setModalState(() {
                                     seciliArananTur = 'usta';
+                                    ekipKisiCtrl.text = '1';
+                                    ucretTipi = 'gunluk';
                                     baslikOnerisiUret(setModalState);
                                   }),
                             ),
                             _buildFilterChoiceChip(
                               icon: Icons.groups_rounded,
-                              label: 'Ekip Başı (Taşeron Ekip)',
+                              label: 'Hazır Taşeron Ekip (Ekip Başı)',
                               selected: seciliArananTur == 'ekip',
                               onTap:
                                   () => setModalState(() {
                                     seciliArananTur = 'ekip';
+                                    if (ekipKisiCtrl.text == '1') {
+                                      ekipKisiCtrl.text = '6';
+                                    }
+                                    ucretTipi = 'metrekare';
                                     baslikOnerisiUret(setModalState);
                                   }),
                             ),
@@ -4080,17 +6490,93 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                   () => setModalState(() {
                                     seciliArananTur = 'normal_isci';
                                     seciliInsaatKategorisi = 'duz_isci';
+                                    ekipKisiCtrl.text = '1';
+                                    ucretTipi = 'gunluk';
                                     baslikOnerisiUret(setModalState);
                                   }),
                             ),
                             _buildFilterChoiceChip(
                               icon: Icons.agriculture_rounded,
-                              label: 'İş Makinesi Operatörü',
+                              label: 'İş Makinesi / Vinç Operatörü',
                               selected: seciliArananTur == 'operator',
                               onTap:
                                   () => setModalState(() {
                                     seciliArananTur = 'operator';
                                     seciliInsaatKategorisi = 'operator';
+                                    ekipKisiCtrl.text = '1';
+                                    baslikOnerisiUret(setModalState);
+                                  }),
+                            ),
+                          ],
+                        ),
+                      ] else if (seciliMod == 2) ...[
+                        Text(
+                          'Firma Faaliyet & Reklam Alanı',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: _themeContrastIcon,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            _buildFilterChoiceChip(
+                              icon: Icons.business_rounded,
+                              label: 'Taşeron & Uygulama Firması',
+                              selected: seciliFirmaTuru == 'taseron_firma',
+                              onTap:
+                                  () => setModalState(
+                                    () => seciliFirmaTuru = 'taseron_firma',
+                                  ),
+                            ),
+                            _buildFilterChoiceChip(
+                              icon: Icons.local_shipping_rounded,
+                              label: 'Beton / Demir / Yapı Market',
+                              selected: seciliFirmaTuru == 'tedarikci_malzeme',
+                              onTap:
+                                  () => setModalState(() {
+                                    seciliFirmaTuru = 'tedarikci_malzeme';
+                                    seciliInsaatKategorisi =
+                                        'hazir_beton_demir';
+                                    baslikOnerisiUret(setModalState);
+                                  }),
+                            ),
+                            _buildFilterChoiceChip(
+                              icon: Icons.view_headline_rounded,
+                              label: 'İskele & Kalıp Kiralama',
+                              selected:
+                                  seciliFirmaTuru == 'iskele_kalip_kiralama',
+                              onTap:
+                                  () => setModalState(() {
+                                    seciliFirmaTuru = 'iskele_kalip_kiralama';
+                                    seciliInsaatKategorisi = 'iskele';
+                                    baslikOnerisiUret(setModalState);
+                                  }),
+                            ),
+                            _buildFilterChoiceChip(
+                              icon: Icons.agriculture_rounded,
+                              label: 'Kiralık Vinç & İş Makinesi',
+                              selected: seciliFirmaTuru == 'is_makinesi_vinc',
+                              onTap:
+                                  () => setModalState(() {
+                                    seciliFirmaTuru = 'is_makinesi_vinc';
+                                    seciliInsaatKategorisi =
+                                        'kiralik_vinc_makine';
+                                    baslikOnerisiUret(setModalState);
+                                  }),
+                            ),
+                            _buildFilterChoiceChip(
+                              icon: Icons.architecture_rounded,
+                              label: 'Mühendislik & İSG / OSGB',
+                              selected: seciliFirmaTuru == 'muhendislik_osgb',
+                              onTap:
+                                  () => setModalState(() {
+                                    seciliFirmaTuru = 'muhendislik_osgb';
+                                    seciliInsaatKategorisi =
+                                        'muhendislik_mimari';
                                     baslikOnerisiUret(setModalState);
                                   }),
                             ),
@@ -4099,9 +6585,9 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                       ],
                       const SizedBox(height: 12),
 
-                      // İnşaat Branşı
+                      // İNŞAAT BRANŞI / KATEGORİSİ
                       Text(
-                        'İnşaat İş Kolu / Kategorisi',
+                        'İnşaat İş Kolu / Branş Kategorisi',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
@@ -4136,7 +6622,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                               child: Text(
                                                 k['baslik'] as String,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
+                                                style: const TextStyle(
                                                   fontSize: 13,
                                                   fontWeight: FontWeight.w600,
                                                 ),
@@ -4160,94 +6646,14 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                       ),
                       const SizedBox(height: 10),
 
-                      // Proje Tipi & Şehir
+                      // İL VE İLÇE SEÇİMİ (Tüm modlar için aktif!)
                       Row(
                         children: [
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  'Proje Tipi',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                PanelGlassWidgets.buildInset(
-                                  context: context,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 2,
-                                  ),
-                                  child: DropdownButtonHideUnderline(
-                                    child: DropdownButton<String>(
-                                      value: seciliProjeTipi,
-                                      isExpanded: true,
-                                      items: const [
-                                        DropdownMenuItem(
-                                          value: 'konut',
-                                          child: Text(
-                                            'Konut / Site',
-                                            style: TextStyle(fontSize: 12.5),
-                                          ),
-                                        ),
-                                        DropdownMenuItem(
-                                          value: 'villa',
-                                          child: Text(
-                                            'Villa / Müstakil',
-                                            style: TextStyle(fontSize: 12.5),
-                                          ),
-                                        ),
-                                        DropdownMenuItem(
-                                          value: 'ticari',
-                                          child: Text(
-                                            'Ticari / Plaza',
-                                            style: TextStyle(fontSize: 12.5),
-                                          ),
-                                        ),
-                                        DropdownMenuItem(
-                                          value: 'fabrika',
-                                          child: Text(
-                                            'Fabrika / Depo',
-                                            style: TextStyle(fontSize: 12.5),
-                                          ),
-                                        ),
-                                        DropdownMenuItem(
-                                          value: 'altyapi',
-                                          child: Text(
-                                            'Altyapı & Yol',
-                                            style: TextStyle(fontSize: 12.5),
-                                          ),
-                                        ),
-                                        DropdownMenuItem(
-                                          value: 'tadilat',
-                                          child: Text(
-                                            'Tadilat & Restorasyon',
-                                            style: TextStyle(fontSize: 12.5),
-                                          ),
-                                        ),
-                                      ],
-                                      onChanged: (v) {
-                                        if (v != null) {
-                                          setModalState(
-                                            () => seciliProjeTipi = v,
-                                          );
-                                        }
-                                      },
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
+                                const Text(
                                   'Şehir / İl',
                                   style: TextStyle(
                                     fontSize: 11,
@@ -4272,7 +6678,9 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                                   value: il,
                                                   child: Text(
                                                     il,
-                                                    style: TextStyle(
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
                                                       fontSize: 12.5,
                                                     ),
                                                   ),
@@ -4283,9 +6691,69 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                         if (v != null) {
                                           setModalState(() {
                                             seciliSehir = v;
+                                            seciliIlce = '';
                                             baslikOnerisiUret(setModalState);
                                           });
                                         }
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'İlçe (Opsiyonel)',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                PanelGlassWidgets.buildInset(
+                                  context: context,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 2,
+                                  ),
+                                  child: DropdownButtonHideUnderline(
+                                    child: DropdownButton<String>(
+                                      value:
+                                          ilceListesi.contains(seciliIlce)
+                                              ? seciliIlce
+                                              : '',
+                                      isExpanded: true,
+                                      items: [
+                                        const DropdownMenuItem(
+                                          value: '',
+                                          child: Text(
+                                            'Tüm İlçeler',
+                                            style: TextStyle(fontSize: 12.5),
+                                          ),
+                                        ),
+                                        ...ilceListesi.map(
+                                          (ilce) => DropdownMenuItem(
+                                            value: ilce,
+                                            child: Text(
+                                              ilce,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                      onChanged: (v) {
+                                        setModalState(() {
+                                          seciliIlce = v ?? '';
+                                          baslikOnerisiUret(setModalState);
+                                        });
                                       },
                                     ),
                                   ),
@@ -4297,7 +6765,744 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                       ),
                       const SizedBox(height: 10),
 
-                      // Ücret Tipi ve Tutar
+                      // MÜTEAHHİT (MOD 0) ÖZEL PROJE & SÖZLEŞME ALANLARI
+                      if (seciliMod == 0) ...[
+                        if (mevcutSantiyeler.isNotEmpty) ...[
+                          const Text(
+                            'İlanın Bağlı Olduğu Şantiye / Projeniz (Opsiyonel)',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          PanelGlassWidgets.buildInset(
+                            context: context,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 2,
+                            ),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<String>(
+                                value:
+                                    mevcutSantiyeler.any(
+                                          (s) => s.id == seciliBagliSantiyeId,
+                                        )
+                                        ? seciliBagliSantiyeId
+                                        : '',
+                                isExpanded: true,
+                                items: [
+                                  const DropdownMenuItem(
+                                    value: '',
+                                    child: Text(
+                                      'Bağlı Şantiye Seçilmedi (Genel Proje)',
+                                      style: TextStyle(fontSize: 12.5),
+                                    ),
+                                  ),
+                                  ...mevcutSantiyeler.map(
+                                    (s) => DropdownMenuItem(
+                                      value: s.id,
+                                      child: Text(
+                                        s.ad,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 12.5),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                onChanged: (val) {
+                                  setModalState(() {
+                                    seciliBagliSantiyeId = val ?? '';
+                                    if (seciliBagliSantiyeId.isNotEmpty) {
+                                      seciliBagliSantiyeAdi =
+                                          mevcutSantiyeler
+                                              .firstWhere(
+                                                (s) =>
+                                                    s.id ==
+                                                    seciliBagliSantiyeId,
+                                              )
+                                              .ad;
+                                    } else {
+                                      seciliBagliSantiyeAdi = '';
+                                    }
+                                  });
+                                },
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        Row(
+                          children: [
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    value: seciliProjeTipi,
+                                    isExpanded: true,
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: 'konut',
+                                        child: Text(
+                                          'Konut / Site Projesi',
+                                          style: TextStyle(fontSize: 12.5),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'villa',
+                                        child: Text(
+                                          'Villa / Müstakil',
+                                          style: TextStyle(fontSize: 12.5),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'ticari',
+                                        child: Text(
+                                          'Ticari / Plaza',
+                                          style: TextStyle(fontSize: 12.5),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'fabrika',
+                                        child: Text(
+                                          'Fabrika / Sanayi',
+                                          style: TextStyle(fontSize: 12.5),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'altyapi',
+                                        child: Text(
+                                          'Altyapı & Yol',
+                                          style: TextStyle(fontSize: 12.5),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'tadilat',
+                                        child: Text(
+                                          'Tadilat & Güçlendirme',
+                                          style: TextStyle(fontSize: 12.5),
+                                        ),
+                                      ),
+                                    ],
+                                    onChanged: (v) {
+                                      if (v != null) {
+                                        setModalState(
+                                          () => seciliProjeTipi = v,
+                                        );
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: TextField(
+                                  controller: isSuresiCtrl,
+                                  decoration: const InputDecoration(
+                                    labelText: 'İş Süresi (Örn: 45 Gün)',
+                                    border: InputBorder.none,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        PanelGlassWidgets.buildInset(
+                          context: context,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 2,
+                          ),
+                          child: TextField(
+                            controller: yapiDetayiCtrl,
+                            decoration: const InputDecoration(
+                              labelText:
+                                  'Yapı & Kat Detayı (Örn: 2 Blok 10 Kat, 40 Daire)',
+                              border: InputBorder.none,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    value: seciliSozlesmeTipi,
+                                    isExpanded: true,
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: 'noter_onayli',
+                                        child: Text(
+                                          'Noter Onaylı Sözleşme',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'resmi_taseron',
+                                        child: Text(
+                                          'Resmi Taşeron Sözleşmesi',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'santiye_protokolu',
+                                        child: Text(
+                                          'Şantiye Birim Protokolü',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                    ],
+                                    onChanged: (v) {
+                                      if (v != null) {
+                                        setModalState(
+                                          () => seciliSozlesmeTipi = v,
+                                        );
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    value: seciliOdemeYontemi,
+                                    isExpanded: true,
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: 'nakit_havale',
+                                        child: Text(
+                                          'Nakit / Banka EFT',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'hakedis_fatura',
+                                        child: Text(
+                                          'Hakediş + Fatura',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'cek_vadeli',
+                                        child: Text(
+                                          'Çek / Vadeli Ödeme',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'barter_daire',
+                                        child: Text(
+                                          'Barter / Daire Takası',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                    ],
+                                    onChanged: (v) {
+                                      if (v != null) {
+                                        setModalState(
+                                          () => seciliOdemeYontemi = v,
+                                        );
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+
+                      // KALFA / EKİP BAŞI (MOD 3) ÖZEL ALANLARI
+                      if (seciliMod == 3) ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    value: seciliDeneyim,
+                                    isExpanded: true,
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: 'Farketmez',
+                                        child: Text(
+                                          'Deneyim: Farketmez',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: '1-3 Yıl',
+                                        child: Text(
+                                          'Deneyim: 1-3 Yıl',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: '3-5 Yıl',
+                                        child: Text(
+                                          'Deneyim: 3-5 Yıl',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: '5-10 Yıl',
+                                        child: Text(
+                                          'Deneyim: 5-10 Yıl',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: '10+ Yıl Başusta',
+                                        child: Text(
+                                          '10+ Yıl Başusta',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                    ],
+                                    onChanged: (v) {
+                                      if (v != null) {
+                                        setModalState(() => seciliDeneyim = v);
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    value: seciliBaslamaTarihi,
+                                    isExpanded: true,
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: 'hemen',
+                                        child: Text(
+                                          'Başlangıç: Hemen Yarın',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: '3_gun_icinde',
+                                        child: Text(
+                                          '3 Gün İçinde',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'pazartesi',
+                                        child: Text(
+                                          'Pazartesi İşbaşı',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                    ],
+                                    onChanged: (v) {
+                                      if (v != null) {
+                                        setModalState(
+                                          () => seciliBaslamaTarihi = v,
+                                        );
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        PanelGlassWidgets.buildInset(
+                          context: context,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 2,
+                          ),
+                          child: TextField(
+                            controller: mesaiPolitikasiCtrl,
+                            decoration: const InputDecoration(
+                              labelText:
+                                  'Fazla Mesai & Çalışma Saatleri (Örn: 08:00-17:30, Pazar Çift Yevmiye)',
+                              border: InputBorder.none,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+
+                      // USTA / HAZIR EKİP İŞ ARIYORUM (MOD 1) ÖZEL ALANLARI
+                      if (seciliMod == 1) ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    value: seciliMusaitlik,
+                                    isExpanded: true,
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: 'hemen_bosta',
+                                        child: Text(
+                                          'Hemen İşe Başlayabilir',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: '3_gun_icinde',
+                                        child: Text(
+                                          '3 Gün İçinde Müsait',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: '1_hafta_sonra',
+                                        child: Text(
+                                          '1 Hafta Sonra Boşta',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'randevulu',
+                                        child: Text(
+                                          'Yeni Proje İçin Randevulu',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                    ],
+                                    onChanged: (v) {
+                                      if (v != null) {
+                                        setModalState(
+                                          () => seciliMusaitlik = v,
+                                        );
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    value: seciliDeneyim,
+                                    isExpanded: true,
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: '1-3 Yıl',
+                                        child: Text(
+                                          'Tecrübe: 1-3 Yıl',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: '3-5 Yıl',
+                                        child: Text(
+                                          'Tecrübe: 3-5 Yıl',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: '5-10 Yıl',
+                                        child: Text(
+                                          'Tecrübe: 5-10 Yıl',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: '10+ Yıl Başusta',
+                                        child: Text(
+                                          'Tecrübe: 10+ Yıl',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                    ],
+                                    onChanged: (v) {
+                                      if (v != null) {
+                                        setModalState(() {
+                                          seciliDeneyim = v;
+                                          baslikOnerisiUret(setModalState);
+                                        });
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (seciliArananTur == 'ekip') ...[
+                          const SizedBox(height: 8),
+                          PanelGlassWidgets.buildInset(
+                            context: context,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 2,
+                            ),
+                            child: TextField(
+                              controller: ekipKadroCtrl,
+                              decoration: const InputDecoration(
+                                labelText:
+                                    'Ekip Kadro Dağılımı (Örn: 1 Kalfa, 5 Usta, 2 Yardımcı)',
+                                border: InputBorder.none,
+                              ),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        Text(
+                          'Sahip Olduğunuz Belgeler & Ekipmanlar',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: _themeContrastIcon,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final belge in [
+                              'MYK Mesleki Yeterlilik Belgesi',
+                              'İSG Yüksekte Çalışma Belgesi',
+                              'Ustalık / Kalfalık Belgesi',
+                              'G Sınıfı Operatör Ehliyeti',
+                              'SGK Girişine Uygun',
+                            ])
+                              FilterChip(
+                                label: Text(
+                                  belge,
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                                selected: seciliSertifikalar.contains(belge),
+                                onSelected: (v) {
+                                  setModalState(() {
+                                    if (v) {
+                                      seciliSertifikalar.add(belge);
+                                    } else {
+                                      seciliSertifikalar.remove(belge);
+                                    }
+                                  });
+                                },
+                              ),
+                            for (final ekipman in [
+                              'Kendi El Aletleri Tam',
+                              'Lazer Hizalama & Nivo',
+                              'Hilti & Kırıcı Delici Seti',
+                              'Alçı / Boya Makinesi',
+                              'Kendi Aracı / Kamyoneti Var',
+                            ])
+                              FilterChip(
+                                label: Text(
+                                  ekipman,
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                                selected: seciliEkipmanlar.contains(ekipman),
+                                onSelected: (v) {
+                                  setModalState(() {
+                                    if (v) {
+                                      seciliEkipmanlar.add(ekipman);
+                                    } else {
+                                      seciliEkipmanlar.remove(ekipman);
+                                    }
+                                  });
+                                },
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+
+                      // FİRMA / TEDARİKÇİ REKLAM & VİTRİN (MOD 2) ÖZEL ALANLARI
+                      if (seciliMod == 2) ...[
+                        PanelGlassWidgets.buildInset(
+                          context: context,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 2,
+                          ),
+                          child: TextField(
+                            controller: sirketAdiCtrl,
+                            onChanged: (_) => baslikOnerisiUret(setModalState),
+                            decoration: const InputDecoration(
+                              labelText: 'Şirket / Firma Resmi Ünvanı',
+                              border: InputBorder.none,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    value: seciliHizmetBolgesi,
+                                    isExpanded: true,
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: 'Sadece Seçili İl',
+                                        child: Text(
+                                          'Sadece Seçili İl',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'Bölgesel (Çevre İller)',
+                                        child: Text(
+                                          'Bölgesel (Çevre İller)',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'Tüm Türkiye',
+                                        child: Text(
+                                          'Tüm Türkiye Sevkiyat',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                    ],
+                                    onChanged: (v) {
+                                      if (v != null) {
+                                        setModalState(
+                                          () => seciliHizmetBolgesi = v,
+                                        );
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: FilterChip(
+                                label: const Text(
+                                  'Kurumsal Faturalı',
+                                  style: TextStyle(fontSize: 11.5),
+                                ),
+                                selected: kurumsalFaturaVarMi,
+                                onSelected:
+                                    (v) => setModalState(
+                                      () => kurumsalFaturaVarMi = v,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        PanelGlassWidgets.buildInset(
+                          context: context,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 2,
+                          ),
+                          child: TextField(
+                            controller: makineKapasiteCtrl,
+                            decoration: const InputDecoration(
+                              labelText:
+                                  'Makine Parkı / İskele / Stok Kapasitesi',
+                              hintText:
+                                  'Örn: 15.000 m² Flanşlı İskele, 4 Mobil Vinç, Günlük 1000 m³ Beton',
+                              border: InputBorder.none,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        PanelGlassWidgets.buildInset(
+                          context: context,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 2,
+                          ),
+                          child: TextField(
+                            controller: fiyatListesiCtrl,
+                            decoration: const InputDecoration(
+                              labelText:
+                                  'Birim Fiyat / Kiralama Özeti (Opsiyonel)',
+                              hintText:
+                                  'Örn: İskele Kiralama 45 ₺/m²/Ay • Vinç Günlük 14.000 ₺',
+                              border: InputBorder.none,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        PanelGlassWidgets.buildInset(
+                          context: context,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 2,
+                          ),
+                          child: TextField(
+                            controller: kampanyaCtrl,
+                            decoration: const InputDecoration(
+                              labelText:
+                                  'Kampanya / İskonto Duyurusu (Opsiyonel)',
+                              hintText:
+                                  'Örn: 5.000 m² üzeri projelerde nakliye ücretsiz + %10 iskonto',
+                              border: InputBorder.none,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+
+                      // ÜCRET TİPİ VE TUTAR (Tüm modlar için genişletilmiş seçenekler)
                       Row(
                         children: [
                           Expanded(
@@ -4314,15 +7519,66 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                   items: const [
                                     DropdownMenuItem(
                                       value: 'metrekare',
-                                      child: Text('m² Hesabı (₺/m²)'),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'goturu',
-                                      child: Text('Götürü (Toplam ₺)'),
+                                      child: Text(
+                                        'm² Birim Fiyat (₺/m²)',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
                                     ),
                                     DropdownMenuItem(
                                       value: 'gunluk',
-                                      child: Text('Günlük (₺/Gün)'),
+                                      child: Text(
+                                        'Günlük Yevmiye (₺/Gün)',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'ton',
+                                      child: Text(
+                                        'Ton Hesabı (₺/Ton)',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'daire',
+                                      child: Text(
+                                        'Daire Başı (₺/Daire)',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'oda',
+                                      child: Text(
+                                        'Oda Başı (₺/Oda)',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'adet',
+                                      child: Text(
+                                        'Adet / Montaj (₺/Adet)',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'aylik',
+                                      child: Text(
+                                        'Aylık Kira / Maaş (₺/Ay)',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'goturu',
+                                      child: Text(
+                                        'Götürü Toplam (₺)',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'teklife_acik',
+                                      child: Text(
+                                        'Teklife Açık / Keşifle',
+                                        style: TextStyle(fontSize: 12),
+                                      ),
                                     ),
                                   ],
                                   onChanged: (v) {
@@ -4334,290 +7590,347 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: PanelGlassWidgets.buildInset(
-                              context: context,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 2,
-                              ),
-                              child: TextField(
-                                controller: ucretTutariCtrl,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                      decimal: true,
-                                    ),
-                                decoration: InputDecoration(
-                                  labelText:
-                                      ucretTipi == 'metrekare'
-                                          ? 'm² Ücreti (₺)'
-                                          : (ucretTipi == 'goturu'
-                                              ? 'Götürü (₺)'
-                                              : 'Günlük (₺)'),
-                                  border: InputBorder.none,
+                          if (ucretTipi != 'teklife_acik') ...[
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 2,
                                 ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-
-                      // Miktar ve Kişi Sayısı
-                      Row(
-                        children: [
-                          Expanded(
-                            child: PanelGlassWidgets.buildInset(
-                              context: context,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 2,
-                              ),
-                              child: TextField(
-                                controller: tahminiMiktarCtrl,
-                                decoration: InputDecoration(
-                                  labelText: 'Miktar (Örn: 3.500 m²)',
-                                  border: InputBorder.none,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: PanelGlassWidgets.buildInset(
-                              context: context,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 2,
-                              ),
-                              child: TextField(
-                                controller: ekipKisiCtrl,
-                                keyboardType: TextInputType.number,
-                                decoration: InputDecoration(
-                                  labelText: 'Kişi Sayısı',
-                                  border: InputBorder.none,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-
-                      // Şantiye Şartları & Yan Haklar
-                      Text(
-                        'Şantiye Şartları & Yan Haklar',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: _themeContrastIcon,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          FilterChip(
-                            avatar: const Icon(Icons.hotel_rounded, size: 16),
-                            label: const Text('Koğuş / Kalacak Yer'),
-                            selected: konaklamaVarMi,
-                            onSelected:
-                                (v) => setModalState(() => konaklamaVarMi = v),
-                          ),
-                          FilterChip(
-                            avatar: const Icon(Icons.restaurant_rounded, size: 16),
-                            label: const Text('Yemek Dahil (3 Öğün)'),
-                            selected: yemekVarMi,
-                            onSelected:
-                                (v) => setModalState(() => yemekVarMi = v),
-                          ),
-                          FilterChip(
-                            avatar: const Icon(Icons.directions_bus_rounded, size: 16),
-                            label: const Text('Servis / Ulaşım Desteği'),
-                            selected: ulasimServisVarMi,
-                            onSelected:
-                                (v) =>
-                                    setModalState(() => ulasimServisVarMi = v),
-                          ),
-                          FilterChip(
-                            avatar: const Icon(Icons.security_rounded, size: 16),
-                            label: const Text('İSG & KKD Şantiyeden'),
-                            selected: isgKkdSaglanacakMi,
-                            onSelected:
-                                (v) =>
-                                    setModalState(() => isgKkdSaglanacakMi = v),
-                          ),
-                          FilterChip(
-                            avatar: const Icon(Icons.more_time_rounded, size: 16),
-                            label: const Text('Fazla Mesai İmkanı'),
-                            selected: fazlaMesaiVarMi,
-                            onSelected:
-                                (v) => setModalState(() => fazlaMesaiVarMi = v),
-                          ),
-                          FilterChip(
-                            avatar: const Icon(Icons.payments_rounded, size: 16),
-                            label: const Text('Avans İmkanı Var'),
-                            selected: avansImkaniVarMi,
-                            onSelected:
-                                (v) =>
-                                    setModalState(() => avansImkaniVarMi = v),
-                          ),
-                          if (seciliMod == 1)
-                            FilterChip(
-                              avatar: const Icon(Icons.flight_takeoff_rounded, size: 16),
-                              label: const Text('Şehir Dışına Gidebilirim'),
-                              selected: sehirDisinaGiderMi,
-                              onSelected:
-                                  (v) => setModalState(
-                                    () => sehirDisinaGiderMi = v,
+                                child: TextField(
+                                  controller: ucretTutariCtrl,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                  inputFormatters: const [SayiFormatlayici()],
+                                  decoration: InputDecoration(
+                                    labelText:
+                                        'Birim Tutar (${SantiyePazarIlani.ucretTipiBasligi(ucretTipi)})',
+                                    border: InputBorder.none,
                                   ),
+                                ),
+                              ),
                             ),
-                          FilterChip(
-                            avatar: const Icon(Icons.bolt_rounded, size: 16, color: Colors.red),
-                            label: const Text('ACİL İlan'),
-                            selected: acilMi,
-                            onSelected: (v) => setModalState(() => acilMi = v),
-                          ),
+                          ],
                         ],
                       ),
                       const SizedBox(height: 10),
 
-                      Row(
-                        children: [
-                          Expanded(
-                            child: PanelGlassWidgets.buildInset(
-                              context: context,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 2,
-                              ),
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<String>(
-                                  value: seciliSgkDurumu,
-                                  isExpanded: true,
-                                  items: const [
-                                    DropdownMenuItem(
-                                      value: 'sgk_yapilacak',
-                                      child: Text(
-                                        'SGK Girişi Yapılacak',
-                                        style: TextStyle(fontSize: 12),
-                                      ),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'taseron_sozlesmesi',
-                                      child: Text(
-                                        'Taşeron Sözleşmesi',
-                                        style: TextStyle(fontSize: 12),
-                                      ),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'yevmiyeli',
-                                      child: Text(
-                                        'Günlük / Serbest',
-                                        style: TextStyle(fontSize: 12),
-                                      ),
-                                    ),
-                                  ],
-                                  onChanged: (v) {
-                                    if (v != null) {
-                                      setModalState(() => seciliSgkDurumu = v);
-                                    }
-                                  },
+                      // Miktar ve Kişi Sayısı (Firma vitrini hariç kişi sayısı gösterilir)
+                      if (seciliMod != 2) ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 2,
+                                ),
+                                child: TextField(
+                                  controller: tahminiMiktarCtrl,
+                                  decoration: const InputDecoration(
+                                    labelText:
+                                        'İş Miktarı / Süre (Örn: 3.500 m² / 30 Gün)',
+                                    border: InputBorder.none,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: PanelGlassWidgets.buildInset(
-                              context: context,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 2,
-                              ),
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<String>(
-                                  value: seciliOdemePeriyodu,
-                                  isExpanded: true,
-                                  items: const [
-                                    DropdownMenuItem(
-                                      value: 'haftalik',
-                                      child: Text(
-                                        'Haftalık Hakediş',
-                                        style: TextStyle(fontSize: 12),
-                                      ),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'onbes_gunluk',
-                                      child: Text(
-                                        '15 Günlük Hakediş',
-                                        style: TextStyle(fontSize: 12),
-                                      ),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'aylik',
-                                      child: Text(
-                                        'Aylık Maaş',
-                                        style: TextStyle(fontSize: 12),
-                                      ),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'is_bitimi',
-                                      child: Text(
-                                        'İş Bitimi Hakediş',
-                                        style: TextStyle(fontSize: 12),
-                                      ),
-                                    ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 2,
+                                ),
+                                child: TextField(
+                                  controller: ekipKisiCtrl,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: const [
+                                    SayiFormatlayici(ondalikIzinli: false),
                                   ],
-                                  onChanged: (v) {
-                                    if (v != null) {
-                                      setModalState(
-                                        () => seciliOdemePeriyodu = v,
-                                      );
-                                    }
-                                  },
+                                  decoration: InputDecoration(
+                                    labelText:
+                                        seciliMod == 3
+                                            ? 'Aranan İşçi Sayısı'
+                                            : 'Ekip / Kadro Kişi Sayısı',
+                                    border: InputBorder.none,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-
-                      if (seciliMod == 2) ...[
-                        PanelGlassWidgets.buildInset(
-                          context: context,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 2,
-                          ),
-                          child: TextField(
-                            controller: sirketAdiCtrl,
-                            decoration: InputDecoration(
-                              labelText: 'Şirket / Firma Ünvanı',
-                              border: InputBorder.none,
-                            ),
-                          ),
+                          ],
                         ),
                         const SizedBox(height: 10),
-                        PanelGlassWidgets.buildInset(
-                          context: context,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 2,
+
+                        // Şantiye Şartları & Yan Haklar
+                        Text(
+                          'Şantiye Şartları, Alet & Yan Haklar',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: _themeContrastIcon,
                           ),
-                          child: TextField(
-                            controller: makineKapasiteCtrl,
-                            decoration: InputDecoration(
-                              labelText:
-                                  'Ekipman Parkı / İskele & Makine Kapasitesi',
-                              hintText:
-                                  'Örn: 10.000 m² Flanşlı İskele, 3 Ekskavatör',
-                              border: InputBorder.none,
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            FilterChip(
+                              avatar: const Icon(Icons.hotel_rounded, size: 15),
+                              label: const Text(
+                                'Koğuş / Kalacak Yer',
+                                style: TextStyle(fontSize: 11),
+                              ),
+                              selected: konaklamaVarMi,
+                              onSelected:
+                                  (v) =>
+                                      setModalState(() => konaklamaVarMi = v),
                             ),
-                          ),
+                            FilterChip(
+                              avatar: const Icon(
+                                Icons.restaurant_rounded,
+                                size: 15,
+                              ),
+                              label: const Text(
+                                'Yemek Dahil',
+                                style: TextStyle(fontSize: 11),
+                              ),
+                              selected: yemekVarMi,
+                              onSelected:
+                                  (v) => setModalState(() => yemekVarMi = v),
+                            ),
+                            FilterChip(
+                              avatar: const Icon(
+                                Icons.directions_bus_rounded,
+                                size: 15,
+                              ),
+                              label: const Text(
+                                'Servis / Ulaşım',
+                                style: TextStyle(fontSize: 11),
+                              ),
+                              selected: ulasimServisVarMi,
+                              onSelected:
+                                  (v) => setModalState(
+                                    () => ulasimServisVarMi = v,
+                                  ),
+                            ),
+                            FilterChip(
+                              avatar: const Icon(
+                                Icons.security_rounded,
+                                size: 15,
+                              ),
+                              label: const Text(
+                                'İSG & KKD Şantiyeden',
+                                style: TextStyle(fontSize: 11),
+                              ),
+                              selected: isgKkdSaglanacakMi,
+                              onSelected:
+                                  (v) => setModalState(
+                                    () => isgKkdSaglanacakMi = v,
+                                  ),
+                            ),
+                            FilterChip(
+                              avatar: const Icon(
+                                Icons.more_time_rounded,
+                                size: 15,
+                              ),
+                              label: const Text(
+                                'Fazla Mesai Ücreti',
+                                style: TextStyle(fontSize: 11),
+                              ),
+                              selected: fazlaMesaiVarMi,
+                              onSelected:
+                                  (v) =>
+                                      setModalState(() => fazlaMesaiVarMi = v),
+                            ),
+                            FilterChip(
+                              avatar: const Icon(
+                                Icons.payments_rounded,
+                                size: 15,
+                              ),
+                              label: const Text(
+                                'Haftalık Avans İmkanı',
+                                style: TextStyle(fontSize: 11),
+                              ),
+                              selected: avansImkaniVarMi,
+                              onSelected:
+                                  (v) =>
+                                      setModalState(() => avansImkaniVarMi = v),
+                            ),
+                            if (seciliMod == 0) ...[
+                              FilterChip(
+                                avatar: const Icon(
+                                  Icons.receipt_long_rounded,
+                                  size: 15,
+                                ),
+                                label: const Text(
+                                  'Fatura Kesilmeli',
+                                  style: TextStyle(fontSize: 11),
+                                ),
+                                selected: faturaGerekliMi,
+                                onSelected:
+                                    (v) => setModalState(
+                                      () => faturaGerekliMi = v,
+                                    ),
+                              ),
+                              FilterChip(
+                                avatar: const Icon(
+                                  Icons.shield_outlined,
+                                  size: 15,
+                                ),
+                                label: const Text(
+                                  'Geçici Kabul Teminatı',
+                                  style: TextStyle(fontSize: 11),
+                                ),
+                                selected: teminatKesintisiVarMi,
+                                onSelected:
+                                    (v) => setModalState(
+                                      () => teminatKesintisiVarMi = v,
+                                    ),
+                              ),
+                              FilterChip(
+                                avatar: const Icon(
+                                  Icons.verified_rounded,
+                                  size: 15,
+                                ),
+                                label: const Text(
+                                  'MYK Belgesi Şart',
+                                  style: TextStyle(fontSize: 11),
+                                ),
+                                selected: belgeGerekliMi,
+                                onSelected:
+                                    (v) =>
+                                        setModalState(() => belgeGerekliMi = v),
+                              ),
+                            ],
+                            if (seciliMod == 1)
+                              FilterChip(
+                                avatar: const Icon(
+                                  Icons.flight_takeoff_rounded,
+                                  size: 15,
+                                ),
+                                label: const Text(
+                                  'Şehir Dışına Gidebilirim',
+                                  style: TextStyle(fontSize: 11),
+                                ),
+                                selected: sehirDisinaGiderMi,
+                                onSelected:
+                                    (v) => setModalState(
+                                      () => sehirDisinaGiderMi = v,
+                                    ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+
+                        Row(
+                          children: [
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    value: seciliSgkDurumu,
+                                    isExpanded: true,
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: 'sgk_yapilacak',
+                                        child: Text(
+                                          'SGK Girişi Yapılacak',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'taseron_sozlesmesi',
+                                        child: Text(
+                                          'Taşeron Sözleşmeli',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'yevmiyeli',
+                                        child: Text(
+                                          'Günlük / Puantaj Usulü',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                    ],
+                                    onChanged: (v) {
+                                      if (v != null) {
+                                        setModalState(
+                                          () => seciliSgkDurumu = v,
+                                        );
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: PanelGlassWidgets.buildInset(
+                                context: context,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 2,
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    value: seciliOdemePeriyodu,
+                                    isExpanded: true,
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: 'haftalik',
+                                        child: Text(
+                                          'Haftalık Hakediş',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'onbes_gunluk',
+                                        child: Text(
+                                          '15 Günlük Hakediş',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'aylik',
+                                        child: Text(
+                                          'Aylık Hakediş',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'etap_bazli',
+                                        child: Text(
+                                          'Kat / Etap Teslimi',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                    ],
+                                    onChanged: (v) {
+                                      if (v != null) {
+                                        setModalState(
+                                          () => seciliOdemePeriyodu = v,
+                                        );
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 10),
                       ],
@@ -4657,7 +7970,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                         child: TextField(
                           controller: telefonCtrl,
                           keyboardType: TextInputType.phone,
-                          decoration: InputDecoration(
+                          decoration: const InputDecoration(
                             labelText: 'İletişim Telefon Numarası',
                             border: InputBorder.none,
                           ),
@@ -4677,10 +7990,12 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                           decoration: InputDecoration(
                             labelText:
                                 seciliMod == 0
-                                    ? 'Şantiye İş Detayları, Hakediş ve Çalışma Koşulları...'
-                                    : (seciliMod == 1
-                                        ? 'Ustalık Geçmişiniz, Referanslarınız ve Ekip Detaylarınız...'
-                                        : 'Şirket Hizmetleri, Faaliyet Alanları ve Referans Projeler...'),
+                                    ? 'Proje Detayları, Metraj, Hakediş Planı ve Sözleşme Şartları...'
+                                    : (seciliMod == 3
+                                        ? 'Ekibinizin Çalıştığı Şantiye, Günlük Yevmiye ve Aradığınız Usta Özellikleri...'
+                                        : (seciliMod == 1
+                                            ? 'Ustalık Geçmişiniz, Bitirdiğiniz Projeler ve Ekip Kadronuz...'
+                                            : 'Şirket Hizmetleri, Tedarik Kapasitesi ve Referans Projeler...')),
                             border: InputBorder.none,
                           ),
                         ),
@@ -4767,8 +8082,6 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                               ],
                             ),
                             const SizedBox(height: 10),
-
-                            // Cihazdan Gerçek Fotoğraf Seç Butonu (NSFW Korumalı)
                             Row(
                               children: [
                                 Expanded(
@@ -4809,6 +8122,8 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                       fotoYukleniyor
                                           ? 'Taranıyor & Yükleniyor...'
                                           : 'Cihazdan Fotoğraf Seç & Yükle',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w800,
@@ -4944,7 +8259,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                       ),
                       const SizedBox(height: 12),
 
-                      // İlan Süresi & Paket Seçimi (3 gün, 1 hafta, 2 hafta, 1 ay)
+                      // İlan Süresi & Paket Seçimi
                       PanelGlassWidgets.buildInset(
                         context: context,
                         padding: const EdgeInsets.all(12),
@@ -4996,7 +8311,10 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                   baslik: '3 Gün',
                                   altBaslik: 'Hızlı',
                                   secili: seciliIlanSuresiGun == 3,
-                                  onTap: () => setModalState(() => seciliIlanSuresiGun = 3),
+                                  onTap:
+                                      () => setModalState(
+                                        () => seciliIlanSuresiGun = 3,
+                                      ),
                                   isDark: isDark,
                                 ),
                                 const SizedBox(width: 6),
@@ -5004,7 +8322,10 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                   baslik: '1 Hafta',
                                   altBaslik: 'Standart',
                                   secili: seciliIlanSuresiGun == 7,
-                                  onTap: () => setModalState(() => seciliIlanSuresiGun = 7),
+                                  onTap:
+                                      () => setModalState(
+                                        () => seciliIlanSuresiGun = 7,
+                                      ),
                                   isDark: isDark,
                                 ),
                                 const SizedBox(width: 6),
@@ -5012,7 +8333,10 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                   baslik: '2 Hafta',
                                   altBaslik: 'Geniş',
                                   secili: seciliIlanSuresiGun == 14,
-                                  onTap: () => setModalState(() => seciliIlanSuresiGun = 14),
+                                  onTap:
+                                      () => setModalState(
+                                        () => seciliIlanSuresiGun = 14,
+                                      ),
                                   isDark: isDark,
                                 ),
                                 const SizedBox(width: 6),
@@ -5020,14 +8344,16 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                   baslik: '1 Ay',
                                   altBaslik: 'Tam Süre',
                                   secili: seciliIlanSuresiGun == 30,
-                                  onTap: () => setModalState(() => seciliIlanSuresiGun = 30),
+                                  onTap:
+                                      () => setModalState(
+                                        () => seciliIlanSuresiGun = 30,
+                                      ),
                                   isDark: isDark,
                                 ),
                               ],
                             ),
                             const SizedBox(height: 10),
 
-                            // Vitrinde Öne Çıkar Switch (Overflow korumalı)
                             SwitchListTile.adaptive(
                               contentPadding: EdgeInsets.zero,
                               title: Row(
@@ -5080,7 +8406,6 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                   (v) => setModalState(() => oneCikarildiMi = v),
                             ),
 
-                            // Acil İlan Etiketi Switch (Overflow korumalı)
                             SwitchListTile.adaptive(
                               contentPadding: EdgeInsets.zero,
                               title: Row(
@@ -5108,9 +8433,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                       vertical: 1.5,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: Colors.red.withValues(
-                                        alpha: 0.15,
-                                      ),
+                                      color: Colors.red.withValues(alpha: 0.15),
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: const Text(
@@ -5131,62 +8454,25 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                               value: acilMi,
                               onChanged: (v) => setModalState(() => acilMi = v),
                             ),
-
-                            // Tanıtım Kampanyası Bilgilendirmesi
-                            if (seciliIlanSuresiGun > 3 || oneCikarildiMi || acilMi) ...[
-                              const SizedBox(height: 6),
-                              Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: const Color(
-                                    0xFF10B981,
-                                  ).withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: const Color(
-                                      0xFF10B981,
-                                    ).withValues(alpha: 0.3),
-                                  ),
-                                ),
-                                child: const Row(
-                                  children: [
-                                    Icon(
-                                      Icons.info_outline_rounded,
-                                      size: 16,
-                                      color: Color(0xFF10B981),
-                                    ),
-                                    SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        'Bilgi: İlan süresi ve öne çıkarma özellikleri tüm üyelerimize tamamen ücretsizdir.',
-                                        style: TextStyle(
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: Color(0xFF10B981),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
                           ],
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
 
-                      // Apple Guideline 1.2 Uyumlu Topluluk Şartları & EULA Bildirimi
+                      // EULA Bildirimi
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: isDark
-                              ? Colors.white.withValues(alpha: 0.05)
-                              : const Color(0xFFF1F5F9),
+                          color:
+                              isDark
+                                  ? Colors.white.withValues(alpha: 0.05)
+                                  : const Color(0xFFF1F5F9),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: isDark
-                                ? Colors.white12
-                                : const Color(0xFFE2E8F0),
+                            color:
+                                isDark
+                                    ? Colors.white12
+                                    : const Color(0xFFE2E8F0),
                           ),
                         ),
                         child: Row(
@@ -5200,20 +8486,21 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'İlan yayınlayarak Şantiye Pazarı Topluluk Şartlarını (EULA) kabul etmiş olursunuz. Müstehcen, yanıltıcı, hakaret içeren veya kural dışı içeriklere kesinlikle sıfır tolerans uygulanır. İhlal içeren ilanlar derhal kaldırılır ve hesaplar kalıcı olarak engellenir.',
+                                'İlan yayınlayarak Şantiye Pazarı Topluluk Şartlarını (EULA) kabul etmiş olursunuz. Müstehcen, yanıltıcı veya kural dışı içeriklere sıfır tolerans uygulanır.',
                                 style: TextStyle(
                                   fontSize: 11,
                                   height: 1.35,
-                                  color: isDark
-                                      ? Colors.white70
-                                      : const Color(0xFF475569),
+                                  color:
+                                      isDark
+                                          ? Colors.white70
+                                          : const Color(0xFF475569),
                                 ),
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 14),
 
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
@@ -5228,7 +8515,6 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                             kaydediliyor
                                 ? null
                                 : () async {
-                                  // İlan Limiti Kontrolü
                                   if (!limitDurumu.yayinlayabilirMi) {
                                     if (context.mounted) {
                                       showDialog(
@@ -5268,14 +8554,15 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                   setModalState(() => kaydediliyor = true);
 
                                   final ucret =
-                                      double.tryParse(
-                                        ucretTutariCtrl.text
-                                            .replaceAll(',', '.')
-                                            .trim(),
-                                      ) ??
-                                      0;
+                                      ucretTipi == 'teklife_acik'
+                                          ? 0.0
+                                          : Formatlayici.parse(
+                                            ucretTutariCtrl.text,
+                                          );
                                   final kisi =
-                                      int.tryParse(ekipKisiCtrl.text.trim()) ??
+                                      Formatlayici.intTryParse(
+                                        ekipKisiCtrl.text,
+                                      ) ??
                                       1;
                                   final katBaslik =
                                       InsaatKategorileri.kategoriAdi(
@@ -5283,7 +8570,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                       );
 
                                   final kategoriStr =
-                                      seciliMod == 0
+                                      (seciliMod == 0 || seciliMod == 3)
                                           ? 'is_ilani'
                                           : (seciliMod == 1
                                               ? (seciliArananTur ==
@@ -5292,11 +8579,19 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                                   : 'usta_ekip')
                                               : 'sirket_vitrini');
 
+                                  final ilanVerenHarfRolu =
+                                      seciliMod == 0
+                                          ? 'muteahhit_proje'
+                                          : (seciliMod == 3
+                                              ? 'kalfa_ekip'
+                                              : (seciliMod == 2
+                                                  ? 'reklam_firma'
+                                                  : 'bireysel_usta'));
+
                                   final myUid =
                                       FirebaseAuth.instance.currentUser?.uid ??
                                       '';
 
-                                  // Küfür ve Argo Sansürü & Admin İhbarı
                                   final sansurluBaslik =
                                       await KufurFiltreServisi.sansurleVeBildir(
                                         metin: baslikCtrl.text.trim(),
@@ -5307,7 +8602,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
 
                                   final hamAciklama =
                                       aciklamaCtrl.text.trim().isEmpty
-                                          ? '$seciliSehir projesinde $katBaslik alanında detaylı bilgi için iletişime geçebilirsiniz.'
+                                          ? '$seciliSehir ${seciliIlce.isNotEmpty ? "/ $seciliIlce " : ""}projesinde $katBaslik alanında detaylı bilgi ve anlaşma şartları için iletişime geçebilirsiniz.'
                                           : aciklamaCtrl.text.trim();
 
                                   final sansurluAciklama =
@@ -5332,7 +8627,13 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                             ? KullaniciRolu.muteahhit
                                             : (seciliMod == 2
                                                 ? KullaniciRolu.muteahhit
-                                                : KullaniciRolu.taseronKalfa),
+                                                : (seciliMod == 3
+                                                    ? KullaniciRolu.taseronKalfa
+                                                    : (seciliArananTur == 'ekip'
+                                                        ? KullaniciRolu
+                                                            .taseronKalfa
+                                                        : KullaniciRolu
+                                                            .isciUsta))),
                                     ilanKategorisi: kategoriStr,
                                     kategoriKodu: seciliInsaatKategorisi,
                                     projeTipi: seciliProjeTipi,
@@ -5341,7 +8642,9 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                     ucretTipi: ucretTipi,
                                     ucretTutari: ucret,
                                     tahminiMetrajVeyaGun:
-                                        tahminiMiktarCtrl.text.trim(),
+                                        seciliMod == 2
+                                            ? makineKapasiteCtrl.text.trim()
+                                            : tahminiMiktarCtrl.text.trim(),
                                     ekipKisiSayisi: kisi,
                                     konaklamaVarMi: konaklamaVarMi,
                                     yemekVarMi: yemekVarMi,
@@ -5361,14 +8664,16 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                           seciliArananTur,
                                         ),
                                     sehir: seciliSehir,
-                                    ilce: '',
+                                    ilce: seciliIlce,
                                     sirketAdi: sirketAdiCtrl.text.trim(),
                                     kapasiteVeyaUcret:
                                         makineKapasiteCtrl.text
                                                 .trim()
                                                 .isNotEmpty
                                             ? makineKapasiteCtrl.text.trim()
-                                            : '$ucret ₺',
+                                            : (ucret > 0
+                                                ? '$ucret ₺'
+                                                : 'Teklife Açık'),
                                     aciklama: sansurluAciklama,
                                     telefon: telefonCtrl.text.trim(),
                                     webSitesi: webSitesiCtrl.text.trim(),
@@ -5380,6 +8685,29 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                     ilanSuresiGun: seciliIlanSuresiGun,
                                     bitisTarihi: bitisTarihi,
                                     oneCikarildiMi: oneCikarildiMi,
+                                    ilanVerenHarfRolu: ilanVerenHarfRolu,
+                                    bagliSantiyeId: seciliBagliSantiyeId,
+                                    bagliSantiyeAdi: seciliBagliSantiyeAdi,
+                                    isSuresi: isSuresiCtrl.text.trim(),
+                                    yapiDetayi: yapiDetayiCtrl.text.trim(),
+                                    odemeYontemi: seciliOdemeYontemi,
+                                    sozlesmeTipi: seciliSozlesmeTipi,
+                                    faturaGerekliMi: faturaGerekliMi,
+                                    teminatKesintisiVarMi:
+                                        teminatKesintisiVarMi,
+                                    ekipKadroDetayi: ekipKadroCtrl.text.trim(),
+                                    musaitlikDurumu: seciliMusaitlik,
+                                    sehirDisinaGiderMi: sehirDisinaGiderMi,
+                                    ekipmanListesi: seciliEkipmanlar.toList(),
+                                    sertifikalar: seciliSertifikalar.toList(),
+                                    mesaiPolitikasi:
+                                        mesaiPolitikasiCtrl.text.trim(),
+                                    firmaTuru: seciliFirmaTuru,
+                                    hizmetBolgesi: seciliHizmetBolgesi,
+                                    kurumsalFaturaVarMi: kurumsalFaturaVarMi,
+                                    kampanyaBilgisi: kampanyaCtrl.text.trim(),
+                                    fiyatListesiOzeti:
+                                        fiyatListesiCtrl.text.trim(),
                                   );
 
                                   await servisi.pazarIlaniEkle(
@@ -5389,14 +8717,13 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                   Navigator.pop(ctx);
                                   setState(() {
                                     _seciliSekme = 1;
-                                    _profilAltSekme =
-                                        0; // Profilim -> İlanlarım sekmesine geç
+                                    _profilAltSekme = 0;
                                   });
 
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
-                                        content: Text(
+                                        content: const Text(
                                           'İlanınız başarıyla yayınlandı!',
                                         ),
                                         backgroundColor: _themePrimary,
@@ -5414,7 +8741,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                     color: Colors.white,
                                   ),
                                 )
-                                : Text(
+                                : const Text(
                                   'İlanı Yayınla',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w800,
@@ -5446,7 +8773,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
         borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
           decoration: BoxDecoration(
             color:
                 selected
@@ -5457,6 +8784,7 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
             borderRadius: BorderRadius.circular(10),
           ),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 icon,
@@ -5466,6 +8794,9 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
               const SizedBox(height: 3),
               Text(
                 label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w800,
@@ -5477,6 +8808,9 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
               ),
               Text(
                 subLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 9.5,
                   color: selected ? Colors.white70 : Colors.grey,
@@ -5525,11 +8859,15 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
             ),
           ),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Text(
                 baslik,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w800,
                   color:
                       secili
@@ -5540,6 +8878,9 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
               const SizedBox(height: 2),
               Text(
                 altBaslik,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 9.5,
                   fontWeight: FontWeight.w700,
@@ -5562,12 +8903,16 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
     final servisi = FirestoreServisi(kullaniciId: uid);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Scaffold(
+    return Stack(
+      children: [
+        Scaffold(
       extendBodyBehindAppBar: true,
       appBar: FloatingLiquidAppBar(
         title: 'Şantiye Pazarı & İlanlar',
         showHamburger: widget.gomuluMod,
         showPrivacyButton: false,
+        showTourButton: _pazarDogrulandiMi,
+        onTourPressed: () => _turBaslat(manuel: true),
       ),
       body: GlassPageSurface(
         preferSoftLightBackground: true,
@@ -5584,12 +8929,34 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                 myUserData?['meslekiKimlikDogrulandi'] == true ||
                 myUserData?['isAdmin'] == true;
 
+            final bool pazarAcik = myUserData != null && dogrulanmisMi;
+            if (_pazarDogrulandiMi != pazarAcik) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) {
+                  setState(() {
+                    _pazarDogrulandiMi = pazarAcik;
+                    if (!pazarAcik) _turAktif = false;
+                  });
+                }
+              });
+            }
+            if (pazarAcik && !_turKontrolEdildi) {
+              _turKontrolEdildi = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) => _turKontrol());
+            }
+
             // Mesleki kimlik ve telefon doğrulaması yapılmadıysa Pazar ekranı açılmaz
             if (myUserData != null && !dogrulanmisMi) {
               return MeslekiKimlikKalkani(
                 uid: uid,
                 onDogrulandi: () {
-                  setState(() {});
+                  setState(() {
+                    _pazarDogrulandiMi = true;
+                  });
+                  if (!_turKontrolEdildi) {
+                    _turKontrolEdildi = true;
+                    WidgetsBinding.instance.addPostFrameCallback((_) => _turKontrol());
+                  }
                 },
               );
             }
@@ -5973,9 +9340,11 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                   ),
                   children: [
                     // 1. ÜST SEKME SEÇİCİ: İlanlar • Profilim (Yönetim Merkezi)
-                    PanelGlassWidgets.buildCard(
-                      context: context,
-                      padding: const EdgeInsets.all(6),
+                    KeyedSubtree(
+                      key: _pazarSekmeKey,
+                      child: PanelGlassWidgets.buildCard(
+                        context: context,
+                        padding: const EdgeInsets.all(6),
                       child: Row(
                         children: [
                           _buildPazarTabChip(
@@ -5994,21 +9363,24 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                         ],
                       ),
                     ),
+                    ),
                     const SizedBox(height: 10),
 
                     // SEKME 0: İLANLAR (Arama & Filtre Kontrol Çubuğu)
                     if (_seciliSekme == 0) ...[
                       // 1. ARAMA VE BİLDİRİM / ALARM ÇUBUĞU
-                      PanelGlassWidgets.buildCard(
-                        context: context,
+                      KeyedSubtree(
+                        key: _pazarAramaKey,
+                        child: PanelGlassWidgets.buildCard(
+                          context: context,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 3,
                         ),
                         child: Row(
                           children: [
-                            Icon(
-                              Icons.search_rounded,
+                            SahaAnimasyonluIkon(
+                              icon: LucideIcons.search,
                               size: 20,
                               color: _themeContrastIcon,
                             ),
@@ -6086,8 +9458,8 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                 child: Stack(
                                   clipBehavior: Clip.none,
                                   children: [
-                                    Icon(
-                                      Icons.notifications_active_rounded,
+                                    SahaAnimasyonluIkon(
+                                      icon: Icons.notifications_active_rounded,
                                       size: 20,
                                       color:
                                           benimAlarmlar.isNotEmpty
@@ -6119,7 +9491,9 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                           ],
                         ),
                       ),
+                      ),
                       const SizedBox(height: 8),
+                      if (_turAktif) _buildDemoIlanKarti(context, isDark),
 
                       // 2. KATEGORİ SEÇİM ŞERİDİ (Yatay Kaydırılabilir)
                       SingleChildScrollView(
@@ -6186,15 +9560,10 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                             Expanded(
                               child: Row(
                                 children: [
-                                  Text(
-                                    '${filtreliIlanlar.length} ilan',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color:
-                                          isDark
-                                              ? Colors.white60
-                                              : Colors.black54,
+                                  Flexible(
+                                    child: SahaCanliRadarRozeti(
+                                      etiket: '${filtreliIlanlar.length} Canlı İlan',
+                                      kompakt: true,
                                     ),
                                   ),
                                   if (_aktifFiltreSayisi > 0 ||
@@ -6289,8 +9658,8 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(
-                                      Icons.tune_rounded,
+                                    SahaAnimasyonluIkon(
+                                      icon: Icons.tune_rounded,
                                       size: 14,
                                       color:
                                           _aktifFiltreSayisi > 0
@@ -6416,26 +9785,31 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                           ),
                         )
                       else
-                        ...filtreliIlanlar.map((ilan) {
+                        ...filtreliIlanlar.asMap().entries.map((entry) {
+                          final index = entry.key;
+                          final ilan = entry.value;
                           final fav = benimFavoriIlanIdleri.contains(ilan.id);
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 8),
-                            child: _buildKompaktIlanKarti(
-                              context: context,
-                              servisi: servisi,
-                              ilan: ilan,
-                              benimUid: uid,
-                              benimAd: benimAd,
-                              benimTelefon: benimProfil.telefon,
-                              alarmEslesiyor: benimAlarmlar.any(
-                                (a) => a.ilanaUyuyorMu(ilan),
+                            child: SahaKartGirisAnimasyonu(
+                              index: index,
+                              child: _buildKompaktIlanKarti(
+                                context: context,
+                                servisi: servisi,
+                                ilan: ilan,
+                                benimUid: uid,
+                                benimAd: benimAd,
+                                benimTelefon: benimProfil.telefon,
+                                alarmEslesiyor: benimAlarmlar.any(
+                                  (a) => a.ilanaUyuyorMu(ilan),
+                                ),
+                                anlasmalar: benimAnlasmalarim,
+                                favorideMi: fav,
+                                onFavoriToggle:
+                                    (yeni) => favoriDegistir(ilan, yeni),
+                                isDark: isDark,
+                                benimProfil: benimProfil,
                               ),
-                              anlasmalar: benimAnlasmalarim,
-                              favorideMi: fav,
-                              onFavoriToggle:
-                                  (yeni) => favoriDegistir(ilan, yeni),
-                              isDark: isDark,
-                              benimProfil: benimProfil,
                             ),
                           );
                         }),
@@ -6462,11 +9836,16 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
                   right: 16,
                   bottom: widget.gomuluMod ? 100 : 24,
                   child: FloatingActionButton.extended(
+                    key: _ilanVerFabKey,
                     heroTag: 'santiye_pazari_ilan_ac_fab',
                     backgroundColor: _themePrimary,
                     foregroundColor: Colors.white,
-                    icon: Icon(Icons.add_business_rounded),
-                    label: Text(
+                    icon: const SahaAnimasyonluIkon(
+                      icon: Icons.add_business_rounded,
+                      size: 20,
+                      color: Colors.white,
+                    ),
+                    label: const Text(
                       'İlan Aç',
                       style: TextStyle(fontWeight: FontWeight.w800),
                     ),
@@ -6489,6 +9868,14 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
   },
 ),
       ),
+        ),
+        if (_turAktif && _pazarDogrulandiMi)
+          InteractiveTourOverlay(
+            steps: _buildTourSteps(),
+            onFinish: _turBitir,
+            onSkip: _turBitir,
+          ),
+      ],
     );
   }
 
@@ -6513,8 +9900,8 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                icon,
+              SahaAnimasyonluIkon(
+                icon: icon,
                 size: 16,
                 color:
                     secili
@@ -6578,8 +9965,8 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
+            SahaAnimasyonluIkon(
+              icon: icon,
               size: 14,
               color:
                   secili
@@ -7089,8 +10476,8 @@ class _SantiyePazariEkraniState extends State<SantiyePazariEkrani> {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              icon,
+            SahaAnimasyonluIkon(
+              icon: icon,
               size: 14,
               color:
                   selected

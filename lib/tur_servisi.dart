@@ -7,6 +7,9 @@ class TurServisi {
   static const String _isciTurKey = 'tur_isci_gosterildi';
   static const String _santiyeTurKey = 'tur_santiye_gosterildi';
   static const String _aySonuTurKey = 'tur_ay_sonu_gosterildi';
+  static const String _pazarTurKey = 'tur_pazar_gosterildi';
+  static const String _operasyonTurKey = 'tur_operasyon_gosterildi';
+  static const String _finansTurKey = 'tur_finans_gosterildi';
 
   static Future<bool> anaMenuTurGosterildiMi() async {
     final prefs = await SharedPreferences.getInstance();
@@ -56,6 +59,36 @@ class TurServisi {
   static Future<void> aySonuTurGosterildiOlarakIsaretle() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_aySonuTurKey, true);
+  }
+
+  static Future<bool> pazarTurGosterildiMi() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_pazarTurKey) ?? false;
+  }
+
+  static Future<void> pazarTurGosterildiOlarakIsaretle() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_pazarTurKey, true);
+  }
+
+  static Future<bool> operasyonTurGosterildiMi() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_operasyonTurKey) ?? false;
+  }
+
+  static Future<void> operasyonTurGosterildiOlarakIsaretle() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_operasyonTurKey, true);
+  }
+
+  static Future<bool> finansTurGosterildiMi() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_finansTurKey) ?? false;
+  }
+
+  static Future<void> finansTurGosterildiOlarakIsaretle() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_finansTurKey, true);
   }
 
   // ——————————————————————————————————————————
@@ -123,6 +156,9 @@ class TurServisi {
     await prefs.remove(_isciTurKey);
     await prefs.remove(_santiyeTurKey);
     await prefs.remove(_aySonuTurKey);
+    await prefs.remove(_pazarTurKey);
+    await prefs.remove(_operasyonTurKey);
+    await prefs.remove(_finansTurKey);
     await prefs.remove(_adim1Key);
     await prefs.remove(_adim2Key);
     await prefs.remove(_adim3Key);

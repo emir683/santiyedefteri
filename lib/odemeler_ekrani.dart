@@ -274,8 +274,8 @@ class _OdemelerEkraniState extends State<OdemelerEkrani>
                                   const SizedBox(height: 16),
                                   _buildBlurInput(
                                     miktarCtrl,
-                                    'Miktar',
-                                    Icons.attach_money,
+                                    'Miktar (TL)',
+                                    Icons.currency_lira_rounded,
                                   ),
                                   const SizedBox(height: 16),
                                   _buildBlurInput(
@@ -352,10 +352,9 @@ class _OdemelerEkraniState extends State<OdemelerEkrani>
                                                         .isNotEmpty) {
                                                       final odeme = AlinanOdeme(
                                                         miktar:
-                                                            double.tryParse(
+                                                            Formatlayici.parse(
                                                               miktarCtrl.text,
-                                                            ) ??
-                                                            0,
+                                                            ),
                                                         santiyeAdi:
                                                             seciliSantiye!,
                                                         alanKisi:
@@ -521,8 +520,8 @@ class _OdemelerEkraniState extends State<OdemelerEkrani>
                                   const SizedBox(height: 16),
                                   _buildBlurInput(
                                     miktarCtrl,
-                                    'Miktar',
-                                    Icons.attach_money,
+                                    'Miktar (TL)',
+                                    Icons.currency_lira_rounded,
                                   ),
                                   const SizedBox(height: 16),
                                   InkWell(
@@ -593,11 +592,10 @@ class _OdemelerEkraniState extends State<OdemelerEkrani>
                                                       final avans =
                                                           VerilenAvans(
                                                             miktar:
-                                                                double.tryParse(
+                                                                Formatlayici.parse(
                                                                   miktarCtrl
                                                                       .text,
-                                                                ) ??
-                                                                0,
+                                                                ),
                                                             isci: seciliIsci!,
                                                             tarih: seciliTarih,
                                                           );
@@ -653,7 +651,11 @@ class _OdemelerEkraniState extends State<OdemelerEkrani>
     return TextField(
       controller: controller,
       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-      keyboardType: isNumber ? TextInputType.number : TextInputType.text,
+      keyboardType:
+          isNumber
+              ? const TextInputType.numberWithOptions(decimal: true)
+              : TextInputType.text,
+      inputFormatters: isNumber ? const [SayiFormatlayici()] : null,
       decoration: InputDecoration(
         labelText: hint,
         labelStyle: TextStyle(color: Colors.grey[400]),

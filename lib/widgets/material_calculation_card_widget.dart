@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:share_plus/share_plus.dart';
+import '../format_yardimcisi.dart';
 import '../models/ai_action_model.dart';
 import '../models/metraj_hesap_model.dart';
 import '../services/ai/insaat_metraj_hesaplayici.dart';
@@ -56,15 +57,15 @@ class _MaterialCalculationCardWidgetState
   void _initFromData() {
     _model = MetrajHesapModel.fromMap(widget.cardData.data);
     _primaryValCtrl = TextEditingController(
-      text: InsaatMetrajHesaplayici.formatDouble(_model.primaryValue),
+      text: Formatlayici.inputMetni(_model.primaryValue),
     );
     _secondaryValCtrl = TextEditingController(
       text: _model.secondaryValue != null
-          ? InsaatMetrajHesaplayici.formatDouble(_model.secondaryValue!)
+          ? Formatlayici.inputMetni(_model.secondaryValue!)
           : '',
     );
     _birimFiyatCtrl = TextEditingController(
-      text: _model.birimFiyat.toInt().toString(),
+      text: Formatlayici.inputMetni(_model.birimFiyat),
     );
     _selectedVariant = _model.selectedVariant;
   }
@@ -110,14 +111,14 @@ class _MaterialCalculationCardWidgetState
 
   void _performRecalculate() {
     HapticFeedback.mediumImpact();
-    final pVal = double.tryParse(_primaryValCtrl.text.replaceAll(',', '.')) ??
+    final pVal = Formatlayici.tryParse(_primaryValCtrl.text) ??
         _model.primaryValue;
     final sVal = _model.secondaryValue != null
-        ? (double.tryParse(_secondaryValCtrl.text.replaceAll(',', '.')) ??
+        ? (Formatlayici.tryParse(_secondaryValCtrl.text) ??
             _model.secondaryValue)
         : null;
     final bFiyat =
-        double.tryParse(_birimFiyatCtrl.text.replaceAll(',', '.')) ??
+        Formatlayici.tryParse(_birimFiyatCtrl.text) ??
             _model.birimFiyat;
 
     final updatedModel = InsaatMetrajHesaplayici.recalculate(
@@ -203,10 +204,10 @@ class _MaterialCalculationCardWidgetState
   void _adjustPrimaryValue(double delta) {
     HapticFeedback.selectionClick();
     final current =
-        double.tryParse(_primaryValCtrl.text.replaceAll(',', '.')) ??
+        Formatlayici.tryParse(_primaryValCtrl.text) ??
             _model.primaryValue;
     final next = (current + delta).clamp(1.0, 100000.0);
-    _primaryValCtrl.text = InsaatMetrajHesaplayici.formatDouble(next);
+    _primaryValCtrl.text = Formatlayici.inputMetni(next);
   }
 
   @override
@@ -626,6 +627,7 @@ class _MaterialCalculationCardWidgetState
             controller: _primaryValCtrl,
             keyboardType:
                 const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: const [SayiFormatlayici()],
             style: GoogleFonts.poppins(
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -680,6 +682,7 @@ class _MaterialCalculationCardWidgetState
               controller: _secondaryValCtrl,
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: const [SayiFormatlayici()],
               style: GoogleFonts.poppins(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
@@ -771,6 +774,7 @@ class _MaterialCalculationCardWidgetState
             controller: _birimFiyatCtrl,
             keyboardType:
                 const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: const [SayiFormatlayici()],
             style: GoogleFonts.poppins(
               fontSize: 13,
               fontWeight: FontWeight.w600,

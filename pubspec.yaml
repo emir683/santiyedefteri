@@ -57,6 +57,11 @@ dependencies:
   sign_in_with_apple: ^7.0.1
   crypto: ^3.0.8
   font_awesome_flutter: ^11.0.0
+  flutter_animate: ^4.5.2
+  lottie: ^3.3.1
+  lucide_icons_flutter: any
+  flutter_lucide_animated: any
+  page_transition: any
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -80,6 +85,7 @@ flutter:
     - assets/google_logo.png
     - assets/audio/
     - assets/yerel_cad/
+    - assets/lottie/
   fonts:
     - family: Roboto
       fonts:

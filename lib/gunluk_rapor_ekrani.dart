@@ -19,6 +19,7 @@ import 'widgets/offline_sync_banner.dart';
 import 'services/connectivity_sync_service.dart';
 import 'puanlama_servisi.dart';
 import 'tema_ayarlari.dart';
+import 'format_yardimcisi.dart';
 
 class GunlukRaporEkrani extends StatefulWidget {
   final String teamId;
@@ -912,6 +913,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                   const TextInputType.numberWithOptions(
                                     decimal: true,
                                   ),
+                              inputFormatters: const [SayiFormatlayici()],
                               autofocus: true,
                               decoration: InputDecoration(
                                 labelText: "Çarpan Değeri",
@@ -1605,7 +1607,12 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                               TextField(
                                                 controller: maasCtrl,
                                                 keyboardType:
-                                                    TextInputType.number,
+                                                    const TextInputType.numberWithOptions(
+                                                      decimal: true,
+                                                    ),
+                                                inputFormatters: const [
+                                                  SayiFormatlayici(),
+                                                ],
                                                 style: TextStyle(
                                                   color:
                                                       isDark
@@ -1663,10 +1670,9 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                                   final isci = Isci(
                                                     ad: adCtrl.text.trim(),
                                                     gunlukMaas:
-                                                        double.tryParse(
+                                                        Formatlayici.parse(
                                                           maasCtrl.text,
-                                                        ) ??
-                                                        0,
+                                                        ),
                                                     isciTuru: "Misafir",
                                                   );
                                                   final user =
@@ -2272,13 +2278,13 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
     );
 
     final benzinCtrl = TextEditingController(
-      text: rapor.benzinGideri == 0 ? "" : rapor.benzinGideri.toString(),
+      text: Formatlayici.inputMetni(rapor.benzinGideri),
     );
     final yemekCtrl = TextEditingController(
-      text: rapor.yemekGideri == 0 ? "" : rapor.yemekGideri.toString(),
+      text: Formatlayici.inputMetni(rapor.yemekGideri),
     );
     final ekMasrafCtrl = TextEditingController(
-      text: rapor.ekMasraflar == 0 ? "" : rapor.ekMasraflar.toString(),
+      text: Formatlayici.inputMetni(rapor.ekMasraflar),
     );
     final aciklamaCtrl = TextEditingController(text: rapor.aciklama);
     String? benzinHarcayanId = rapor.benzinGideriIsciId;
@@ -2387,9 +2393,9 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
               Future<void> verileriKaydet() async {
                 if (kaydetmeDevamEdiyor) return;
                 setModalState(() => kaydetmeDevamEdiyor = true);
-                rapor.benzinGideri = double.tryParse(benzinCtrl.text) ?? 0;
-                rapor.yemekGideri = double.tryParse(yemekCtrl.text) ?? 0;
-                rapor.ekMasraflar = double.tryParse(ekMasrafCtrl.text) ?? 0;
+                rapor.benzinGideri = Formatlayici.parse(benzinCtrl.text);
+                rapor.yemekGideri = Formatlayici.parse(yemekCtrl.text);
+                rapor.ekMasraflar = Formatlayici.parse(ekMasrafCtrl.text);
                 rapor.benzinGideriIsciId =
                     rapor.benzinGideri > 0 ? benzinHarcayanId : null;
                 rapor.benzinGideriIsciAdi =
@@ -3191,12 +3197,11 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                   Builder(
                                     builder: (context) {
                                       final double toplamYemek =
-                                          double.tryParse(yemekCtrl.text) ?? 0;
+                                          Formatlayici.parse(yemekCtrl.text);
                                       final double toplamBenzin =
-                                          double.tryParse(benzinCtrl.text) ?? 0;
+                                          Formatlayici.parse(benzinCtrl.text);
                                       final double toplamEk =
-                                          double.tryParse(ekMasrafCtrl.text) ??
-                                          0;
+                                          Formatlayici.parse(ekMasrafCtrl.text);
                                       final double toplamMasraf =
                                           toplamYemek + toplamBenzin + toplamEk;
                                       final santiyedekiIsciler =
@@ -4042,7 +4047,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
     required VoidCallback onChanged,
     required bool isDark,
   }) {
-    final double miktar = double.tryParse(controller.text) ?? 0;
+    final double miktar = Formatlayici.parse(controller.text);
     final bool girildi = miktar > 0;
 
     return Container(
@@ -4161,6 +4166,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
+                        inputFormatters: const [SayiFormatlayici()],
                         style: TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 18,
@@ -4232,9 +4238,10 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                         child: InkWell(
                           borderRadius: BorderRadius.circular(8),
                           onTap: () {
-                            final mevcut =
-                                double.tryParse(controller.text) ?? 0;
-                            controller.text = (mevcut + m).toStringAsFixed(0);
+                            final mevcut = Formatlayici.parse(controller.text);
+                            controller.text = Formatlayici.inputMetni(
+                              mevcut + m,
+                            );
                             onChanged();
                           },
                           child: Container(
@@ -4675,7 +4682,13 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                       keyboardType:
                                           isMultiLine
                                               ? TextInputType.multiline
-                                              : TextInputType.number,
+                                              : const TextInputType.numberWithOptions(
+                                                decimal: true,
+                                              ),
+                                      inputFormatters:
+                                          isMultiLine
+                                              ? null
+                                              : const [SayiFormatlayici()],
                                       maxLines: isMultiLine ? 3 : 1,
                                       style: const TextStyle(
                                         color: Colors.black,

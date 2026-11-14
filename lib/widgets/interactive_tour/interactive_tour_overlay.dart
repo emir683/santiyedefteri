@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../saha_animasyonlu_ikonlar.dart';
 import 'interactive_tour_model.dart';
 
 /// Ekran üzerine yerleşen, hedef widget'ı neon halka ile vurgulayan
@@ -256,10 +257,12 @@ class _InteractiveTourOverlayState extends State<InteractiveTourOverlay>
                               width: 1,
                             ),
                           ),
-                          child: Icon(
-                            step.icon,
+                          child: SahaAnimasyonluIkon(
+                            key: ValueKey('tour_icon_${step.id}'),
+                            icon: step.icon,
                             color: const Color(0xFF2DD4BF),
                             size: 20,
+                            pariltiAktif: false,
                           ),
                         ),
                         const SizedBox(width: 12),

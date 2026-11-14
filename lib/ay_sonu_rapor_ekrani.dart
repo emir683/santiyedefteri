@@ -936,7 +936,7 @@ class _AySonuRaporEkraniState extends State<AySonuRaporEkrani>
                       _buildBlurInput(
                         miktarController,
                         "Tutar (TL)",
-                        Icons.attach_money,
+                        Icons.currency_lira_rounded,
                         isNumber: true,
                       ),
                       const SizedBox(height: 24),
@@ -1008,6 +1008,7 @@ class _AySonuRaporEkraniState extends State<AySonuRaporEkrani>
           isNumber
               ? const TextInputType.numberWithOptions(decimal: true)
               : TextInputType.text,
+      inputFormatters: isNumber ? const [SayiFormatlayici()] : null,
       decoration: InputDecoration(
         labelText: hint,
         labelStyle: TextStyle(color: Colors.grey[400]),

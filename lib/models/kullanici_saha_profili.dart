@@ -1,7 +1,9 @@
 import 'dart:ui';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../tema_ayarlari.dart';
+import '../widgets/saha_animasyonlu_ikonlar.dart';
 
 /// Uygulamadaki 4 ana kullanıcı rolü
 class KullaniciRolu {
@@ -15,28 +17,28 @@ class KullaniciRolu {
       'id': muteahhit,
       'baslik': 'Müteahhit / Şirket Sahibi',
       'altBaslik': 'Şantiye yönetimi, taşeron/usta ilanı ve kurumsal ekip takibi',
-      'ikon': Icons.domain_rounded,
+      'ikon': LucideIcons.building2,
       'renk': Color(0xFF0F7C86),
     },
     {
       'id': santiyeSefi,
       'baslik': 'Şantiye Şefi / Mühendis / Mimar',
       'altBaslik': 'Saha koordinasyonu, ekip puantajı, CAD proje ve günlük rapor',
-      'ikon': Icons.engineering_rounded,
+      'ikon': LucideIcons.hardHat,
       'renk': Color(0xFF0E7490),
     },
     {
       'id': taseronKalfa,
       'baslik': 'Taşeron / Ekip Başı / Kalfa',
       'altBaslik': 'Kendi ekibinin puantajı, götürü/metraj iş alma ve ekip vitrini',
-      'ikon': Icons.groups_rounded,
+      'ikon': LucideIcons.users,
       'renk': Color(0xFF0F766E),
     },
     {
       'id': isciUsta,
       'baslik': 'Usta / İşçi / Operatör',
       'altBaslik': 'Kişisel yevmiye & mesai defteri, iş ilanları ve usta kartviziti',
-      'ikon': Icons.handyman_rounded,
+      'ikon': LucideIcons.hammer,
       'renk': Color(0xFFD97706),
     },
   ];
@@ -59,15 +61,15 @@ class KullaniciRolu {
   static IconData rolIkonu(String? rolId) {
     switch (rolId) {
       case muteahhit:
-        return Icons.domain_rounded;
+        return LucideIcons.building2;
       case santiyeSefi:
-        return Icons.engineering_rounded;
+        return LucideIcons.hardHat;
       case taseronKalfa:
-        return Icons.groups_rounded;
+        return LucideIcons.users;
       case isciUsta:
-        return Icons.handyman_rounded;
+        return LucideIcons.hammer;
       default:
-        return Icons.badge_outlined;
+        return LucideIcons.idCard;
     }
   }
 
@@ -296,109 +298,133 @@ class InsaatKategorileri {
       'id': 'kalip_demir',
       'baslik': 'Kalıp & Demir (Birlikte)',
       'aciklama': 'Kalıp çakımı ve donatı demir bağlama ekibi',
-      'ikon': Icons.foundation_rounded,
+      'ikon': LucideIcons.brickWall,
     },
     {
       'id': 'kalip',
       'baslik': 'Sadece Kalıp',
       'aciklama': 'Ahşap, çelik, tünel veya tırmanır kalıp işçiliği',
-      'ikon': Icons.carpenter_rounded,
+      'ikon': LucideIcons.hammer,
     },
     {
       'id': 'demir',
       'baslik': 'Sadece Demir',
       'aciklama': 'Temel, perde, kolon donatı bağlama ve büküm',
-      'ikon': Icons.hardware_rounded,
+      'ikon': LucideIcons.wrench,
     },
     {
       'id': 'duz_isci',
       'baslik': 'Genel Şantiye Düz İşçisi (İşçi Arama)',
       'aciklama': 'Beden işçisi, malzeme taşıma, temizlik ve yevmiyeli saha elemanı',
-      'ikon': Icons.person_search_rounded,
+      'ikon': LucideIcons.userRoundCheck,
     },
     {
       'id': 'kaba_iscilik',
       'baslik': 'Kaba İşçilik & Duvar',
       'aciklama': 'Tuğla, gazbeton, bims duvar örme ve kaba yapı işleri',
-      'ikon': Icons.layers_rounded,
+      'ikon': LucideIcons.layers,
     },
     {
       'id': 'siva',
       'baslik': 'Sıva (Kara, Alçı & Makine)',
       'aciklama': 'İç/dış kaba kara sıva, alçı perdah, makine alçı sıvası',
-      'ikon': Icons.format_paint_rounded,
+      'ikon': LucideIcons.paintRoller,
     },
     {
       'id': 'ince_iscilik',
       'baslik': 'İnce İşçilik & Boya',
       'aciklama': 'İç/dış boya badana, alçıpan, asma tavan, kartonpiyer',
-      'ikon': Icons.brush_rounded,
+      'ikon': LucideIcons.paintbrush,
     },
     {
       'id': 'seramik_fayans',
       'baslik': 'Seramik, Fayans & Granit',
       'aciklama': 'Zemin ve banyo fayans kaplama, mermer, granit döşeme',
-      'ikon': Icons.grid_view_rounded,
+      'ikon': LucideIcons.boxes,
     },
     {
       'id': 'sap',
       'baslik': 'Şap Dökümü',
       'aciklama': 'Helikopterli şap, tesviye betonu, kuru/yaş düz şap',
-      'ikon': Icons.water_damage_rounded,
+      'ikon': LucideIcons.gauge,
     },
     {
       'id': 'mantolama_cephe',
       'baslik': 'Dış Cephe Mantolama & Kompozit',
       'aciklama': 'Isı yalıtımı, kompozit panel, silikon/mekanik giydirme cephe',
-      'ikon': Icons.domain_rounded,
+      'ikon': LucideIcons.building2,
     },
     {
       'id': 'cati_izolasyon',
       'baslik': 'Çatı, Su & Isı Yalıtımı',
       'aciklama': 'Çatı karkas, membran, şıngıl, temel ve perde su izolasyonu',
-      'ikon': Icons.roofing_rounded,
+      'ikon': LucideIcons.house,
     },
     {
       'id': 'elektrik',
       'baslik': 'Elektrik & Zayıf Akım',
       'aciklama': 'Şantiye elektrik hattı, kablo tavası, aydınlatma, pano',
-      'ikon': Icons.electric_bolt_rounded,
+      'ikon': LucideIcons.zap,
     },
     {
       'id': 'mekanik_tesisat',
       'baslik': 'Sıhhi & Mekanik Tesisat',
       'aciklama': 'Temiz/pis su tesisatı, kalorifer, doğalgaz, yangın hattı',
-      'ikon': Icons.plumbing_rounded,
+      'ikon': LucideIcons.wrench,
     },
     {
       'id': 'celik_kaynak',
       'baslik': 'Çelik Konstrüksiyon & Kaynak',
       'aciklama': 'Ağır/hafif çelik montajı, gazaltı ve elektrik kaynağı',
-      'ikon': Icons.precision_manufacturing_rounded,
+      'ikon': LucideIcons.flame,
     },
     {
       'id': 'hafriyat_yikim',
       'baslik': 'Hafriyat, Kazı & Yıkım',
       'aciklama': 'Temel kazısı, moloz nakliyesi, kontrollü bina yıkımı',
-      'ikon': Icons.terrain_rounded,
+      'ikon': LucideIcons.pickaxe,
     },
     {
       'id': 'operator',
       'baslik': 'İş Makinesi Operatörü',
       'aciklama': 'Ekskavatör, beko loder, kule vinç, forklift, kamyon şoförü',
-      'ikon': Icons.construction_rounded,
+      'ikon': LucideIcons.hardHat,
     },
     {
       'id': 'peyzaj_cevre',
       'baslik': 'Peyzaj & Çevre Düzenleme',
       'aciklama': 'Kilit taşı, bordür, bahçe duvarı ve saha peyzajı',
-      'ikon': Icons.park_rounded,
+      'ikon': LucideIcons.sparkles,
     },
     {
       'id': 'iskele',
       'baslik': 'İskele Kurulum & Söküm',
       'aciklama': 'Güvenlikli flanşlı dış cephe iskelesi montaj ve kiralama',
-      'ikon': Icons.stairs_rounded,
+      'ikon': LucideIcons.layers,
+    },
+    {
+      'id': 'hazir_beton_demir',
+      'baslik': 'Hazır Beton, Demir & Malzeme Tedariki',
+      'aciklama': 'C25/C35 hazır beton, nervürlü demir, tuğla, gazbeton ve yapı market',
+      'ikon': LucideIcons.truck,
+    },
+    {
+      'id': 'kiralik_vinc_makine',
+      'baslik': 'Kule Vinç, Mobil Vinç & Makine Kiralama',
+      'aciklama': 'Kule vinç, hiyap, ekskavatör, JCB, manitou ve jeneratör kiralama',
+      'ikon': LucideIcons.tractor,
+    },
+    {
+      'id': 'muhendislik_mimari',
+      'baslik': 'Mühendislik, Mimari Proje & Yapı Denetim',
+      'aciklama': 'Statik/mimari proje çizimi, harita aplikasyon, şantiye şefliği',
+      'ikon': LucideIcons.compass,
+    },
+    {
+      'id': 'isg_osgb',
+      'baslik': 'İSG Danışmanlık, OSGB & KKD Ekipman',
+      'aciklama': '6331 İSG uzmanlığı, yüksekte çalışma filesi ve KKD tedariki',
+      'ikon': LucideIcons.shieldCheck,
     },
   ];
 
@@ -407,9 +433,11 @@ class InsaatKategorileri {
     return (bul['baslik'] as String?) ?? id;
   }
 
+  static String baslikBul(String id) => kategoriAdi(id);
+
   static IconData kategoriIkonu(String id) {
     final bul = tumu.firstWhere((e) => e['id'] == id, orElse: () => const {});
-    return (bul['ikon'] as IconData?) ?? Icons.engineering_rounded;
+    return (bul['ikon'] as IconData?) ?? LucideIcons.hardHat;
   }
 }
 
@@ -465,6 +493,28 @@ class SantiyePazarIlani {
   final DateTime? bitisTarihi;
   final bool oneCikarildiMi; // Vitrinde öne çıkarılan ilan
 
+  // 4 Kullanıcı Gözüyle Zenginleştirilmiş Sektörel Alanlar
+  final String ilanVerenHarfRolu; // 'muteahhit_proje' | 'kalfa_ekip' | 'bireysel_usta' | 'reklam_firma'
+  final String bagliSantiyeId;
+  final String bagliSantiyeAdi;
+  final String isSuresi; // Örn: '45 Gün', '3 Ay', 'Sürekli'
+  final String yapiDetayi; // Örn: '2 Blok • 48 Daire • B+8 Kat'
+  final String odemeYontemi; // 'nakit_havale' | 'hakedis_fatura' | 'cek_vadeli' | 'barter_daire'
+  final String sozlesmeTipi; // 'noter_onayli' | 'resmi_taseron' | 'santiye_protokolu'
+  final bool faturaGerekliMi;
+  final bool teminatKesintisiVarMi;
+  final String ekipKadroDetayi; // Örn: '4 Usta, 2 Kalfa, 2 Düz İşçi'
+  final String musaitlikDurumu; // 'hemen_bosta' | '3_gun_icinde' | '1_hafta_sonra' | 'randevulu'
+  final bool sehirDisinaGiderMi;
+  final List<String> ekipmanListesi; // Örn: ['Kendi Kalıbımız Var', 'Lazer & Ölçüm Aletleri']
+  final List<String> sertifikalar; // Örn: ['MYK Belgesi', 'Ustalık Belgesi', 'İSG Yüksekte Çalışma']
+  final String mesaiPolitikasi; // Örn: '%50 Zamlı', 'Saatlik Ek Ücret', 'Yevmiyeye Dahil'
+  final String firmaTuru; // 'taseron_uygulama' | 'malzeme_tedarik' | 'makine_vinc_kiralama' | 'iskele_kalip_kiralama' | 'muhendislik_proje' | 'isg_osgb'
+  final String hizmetBolgesi; // 'Tüm Türkiye' | 'Bölgesel (Çevre İller)' | 'Sadece Bulunduğu İl'
+  final bool kurumsalFaturaVarMi;
+  final String kampanyaBilgisi; // Örn: 'Peşin alımlarda %10 iskonto'
+  final String fiyatListesiOzeti; // Örn: 'C30 Beton: 2.450 ₺/m³ • Flanşlı İskele: 45 ₺/m²'
+
   const SantiyePazarIlani({
     required this.id,
     required this.olusturanUid,
@@ -509,6 +559,26 @@ class SantiyePazarIlani {
     this.ilanSuresiGun = 3,
     this.bitisTarihi,
     this.oneCikarildiMi = false,
+    this.ilanVerenHarfRolu = '',
+    this.bagliSantiyeId = '',
+    this.bagliSantiyeAdi = '',
+    this.isSuresi = '',
+    this.yapiDetayi = '',
+    this.odemeYontemi = 'nakit_havale',
+    this.sozlesmeTipi = 'resmi_taseron',
+    this.faturaGerekliMi = false,
+    this.teminatKesintisiVarMi = false,
+    this.ekipKadroDetayi = '',
+    this.musaitlikDurumu = 'hemen_bosta',
+    this.sehirDisinaGiderMi = true,
+    this.ekipmanListesi = const [],
+    this.sertifikalar = const [],
+    this.mesaiPolitikasi = '%50 Zamlı',
+    this.firmaTuru = 'taseron_uygulama',
+    this.hizmetBolgesi = 'Tüm Türkiye',
+    this.kurumsalFaturaVarMi = true,
+    this.kampanyaBilgisi = '',
+    this.fiyatListesiOzeti = '',
   });
 
   bool get suresiDolduMu {
@@ -540,13 +610,87 @@ class SantiyePazarIlani {
     switch (tip) {
       case 'metrekare':
         return 'm² Hesabı';
+      case 'ton':
+        return 'Ton Hesabı';
+      case 'daire':
+        return 'Daire Başı';
+      case 'oda':
+        return 'Oda Başı';
+      case 'adet':
+        return 'Adet / Birim';
       case 'goturu':
         return 'Götürü / Paket';
       case 'gunluk':
         return 'Günlük Yevmiye';
+      case 'aylik':
+        return 'Aylık Maaş';
+      case 'saatlik':
+        return 'Saatlik / Sefer';
       case 'teklife_acik':
       default:
         return 'Teklife Açık';
+    }
+  }
+
+  static String odemeYontemiBasligi(String kod) {
+    switch (kod) {
+      case 'nakit_havale':
+        return 'Nakit / Banka Havale';
+      case 'hakedis_fatura':
+        return 'Resmi Hakediş + Fatura';
+      case 'cek_vadeli':
+        return 'Çek / Vadeli Ödeme';
+      case 'barter_daire':
+        return 'Daire / Araç Takası (Barter)';
+      default:
+        return 'Nakit / Havale';
+    }
+  }
+
+  static String sozlesmeTipiBasligi(String kod) {
+    switch (kod) {
+      case 'noter_onayli':
+        return 'Noter Onaylı Resmi Sözleşme';
+      case 'resmi_taseron':
+        return 'Yazılı Taşeron / Hizmet Sözleşmesi';
+      case 'santiye_protokolu':
+        return 'Şantiye Islak İmzalı Tutanak';
+      default:
+        return 'Yazılı Sözleşme';
+    }
+  }
+
+  static String musaitlikDurumuBasligi(String kod) {
+    switch (kod) {
+      case 'hemen_bosta':
+        return 'Hemen İşe Başlayabilir';
+      case '3_gun_icinde':
+        return '3 Gün İçinde Müsait';
+      case '1_hafta_sonra':
+        return '1 Hafta Sonra Müsait';
+      case 'randevulu':
+        return 'İleri Tarihli / Randevulu';
+      default:
+        return 'Müsait';
+    }
+  }
+
+  static String firmaTuruBasligi(String kod) {
+    switch (kod) {
+      case 'malzeme_tedarik':
+        return 'Yapı Malzemeleri, Beton & Demir Tedarik';
+      case 'iskele_kalip_kiralama':
+        return 'İskele & Kalıp Sistemleri Kiralama';
+      case 'makine_vinc_kiralama':
+        return 'Vinç, Kepçe & İş Makinesi Kiralama';
+      case 'taseron_uygulama':
+        return 'Kurumsal Taşeron & Taahhüt Firması';
+      case 'muhendislik_proje':
+        return 'Mühendislik, Mimari & Harita Ofisi';
+      case 'isg_osgb':
+        return 'İSG Danışmanlık, OSGB & KKD Tedarik';
+      default:
+        return 'Yapı & Taahhüt Firması';
     }
   }
 
@@ -603,10 +747,22 @@ class SantiyePazarIlani {
       final tutarStr = ucretTutari.toStringAsFixed(0);
       if (ucretTipi == 'metrekare') {
         return '$tipMetin • $tutarStr ₺/m²';
+      } else if (ucretTipi == 'ton') {
+        return '$tipMetin • $tutarStr ₺/Ton';
+      } else if (ucretTipi == 'daire') {
+        return '$tipMetin • $tutarStr ₺/Daire';
+      } else if (ucretTipi == 'oda') {
+        return '$tipMetin • $tutarStr ₺/Oda';
+      } else if (ucretTipi == 'adet') {
+        return '$tipMetin • $tutarStr ₺/Adet';
       } else if (ucretTipi == 'goturu') {
         return '$tipMetin • $tutarStr ₺';
       } else if (ucretTipi == 'gunluk') {
         return '$tipMetin • $tutarStr ₺/Gün';
+      } else if (ucretTipi == 'aylik') {
+        return '$tipMetin • $tutarStr ₺/Ay';
+      } else if (ucretTipi == 'saatlik') {
+        return '$tipMetin • $tutarStr ₺/Saat';
       }
       return '$tipMetin • $tutarStr ₺';
     }
@@ -661,6 +817,26 @@ class SantiyePazarIlani {
       'ilanSuresiGun': ilanSuresiGun,
       'bitisTarihi': bitisTarihi != null ? Timestamp.fromDate(bitisTarihi!) : null,
       'oneCikarildiMi': oneCikarildiMi,
+      'ilanVerenHarfRolu': ilanVerenHarfRolu,
+      'bagliSantiyeId': bagliSantiyeId,
+      'bagliSantiyeAdi': bagliSantiyeAdi,
+      'isSuresi': isSuresi,
+      'yapiDetayi': yapiDetayi,
+      'odemeYontemi': odemeYontemi,
+      'sozlesmeTipi': sozlesmeTipi,
+      'faturaGerekliMi': faturaGerekliMi,
+      'teminatKesintisiVarMi': teminatKesintisiVarMi,
+      'ekipKadroDetayi': ekipKadroDetayi,
+      'musaitlikDurumu': musaitlikDurumu,
+      'sehirDisinaGiderMi': sehirDisinaGiderMi,
+      'ekipmanListesi': ekipmanListesi,
+      'sertifikalar': sertifikalar,
+      'mesaiPolitikasi': mesaiPolitikasi,
+      'firmaTuru': firmaTuru,
+      'hizmetBolgesi': hizmetBolgesi,
+      'kurumsalFaturaVarMi': kurumsalFaturaVarMi,
+      'kampanyaBilgisi': kampanyaBilgisi,
+      'fiyatListesiOzeti': fiyatListesiOzeti,
     };
   }
 
@@ -730,6 +906,26 @@ class SantiyePazarIlani {
       ilanSuresiGun: suresiGun,
       bitisTarihi: parsedBitis,
       oneCikarildiMi: map['oneCikarildiMi'] == true,
+      ilanVerenHarfRolu: (map['ilanVerenHarfRolu'] ?? '').toString(),
+      bagliSantiyeId: (map['bagliSantiyeId'] ?? '').toString(),
+      bagliSantiyeAdi: (map['bagliSantiyeAdi'] ?? '').toString(),
+      isSuresi: (map['isSuresi'] ?? '').toString(),
+      yapiDetayi: (map['yapiDetayi'] ?? '').toString(),
+      odemeYontemi: (map['odemeYontemi'] ?? 'nakit_havale').toString(),
+      sozlesmeTipi: (map['sozlesmeTipi'] ?? 'resmi_taseron').toString(),
+      faturaGerekliMi: map['faturaGerekliMi'] == true,
+      teminatKesintisiVarMi: map['teminatKesintisiVarMi'] == true,
+      ekipKadroDetayi: (map['ekipKadroDetayi'] ?? '').toString(),
+      musaitlikDurumu: (map['musaitlikDurumu'] ?? 'hemen_bosta').toString(),
+      sehirDisinaGiderMi: (map['sehirDisinaGiderMi'] ?? true) == true,
+      ekipmanListesi: List<String>.from(map['ekipmanListesi'] as List? ?? const []),
+      sertifikalar: List<String>.from(map['sertifikalar'] as List? ?? const []),
+      mesaiPolitikasi: (map['mesaiPolitikasi'] ?? '%50 Zamlı').toString(),
+      firmaTuru: (map['firmaTuru'] ?? 'taseron_uygulama').toString(),
+      hizmetBolgesi: (map['hizmetBolgesi'] ?? 'Tüm Türkiye').toString(),
+      kurumsalFaturaVarMi: (map['kurumsalFaturaVarMi'] ?? true) == true,
+      kampanyaBilgisi: (map['kampanyaBilgisi'] ?? '').toString(),
+      fiyatListesiOzeti: (map['fiyatListesiOzeti'] ?? '').toString(),
     );
   }
 }
@@ -759,6 +955,28 @@ class PazarAnlasmaTeklifi {
   final List<Map<String, dynamic>> mesajlar;
   final DateTime guncellenmeTarihi;
 
+  // Resmi / Noter Onaylı Sözleşme & Anlaşma Şartları Alanları
+  final String anlasmaTuru; // 'ekip_projeye' | 'isci_ekibe' | 'tedarik_hizmet'
+  final String sozlesmeTipi; // 'noter_onayli' | 'resmi_taseron' | 'isci_hizmet'
+  final bool noterOnayliMi;
+  final String isverenTcVergiNo;
+  final String yukleniciTcVergiNo;
+  final String odemeYontemi; // 'nakit_havale' | 'hakedis_fatura' | 'cek_vadeli' | 'barter_daire'
+  final String odemePeriyodu; // 'haftalik' | 'onbes_gunluk' | 'aylik' | 'is_bitimi'
+  final double avansTutari;
+  final String isBaslangicTarihi;
+  final String isSuresiVeyaTeslim;
+  final String gecikmeCezasi;
+  final String garantiSuresi;
+  final bool konaklamaVarMi;
+  final bool yemekVarMi;
+  final bool ulasimVarMi;
+  final String sgkVeIsgSarti;
+  final String malzemeAletSarti;
+  final String ozelSartlar;
+  final String hedefOzelEkipId;
+  final String hedefOzelEkipAdi;
+
   const PazarAnlasmaTeklifi({
     required this.id,
     required this.ilanId,
@@ -782,7 +1000,117 @@ class PazarAnlasmaTeklifi {
     this.durum = 'bekliyor',
     this.mesajlar = const [],
     required this.guncellenmeTarihi,
+    this.anlasmaTuru = 'ekip_projeye',
+    this.sozlesmeTipi = 'resmi_taseron',
+    this.noterOnayliMi = false,
+    this.isverenTcVergiNo = '',
+    this.yukleniciTcVergiNo = '',
+    this.odemeYontemi = 'nakit_havale',
+    this.odemePeriyodu = 'haftalik',
+    this.avansTutari = 0,
+    this.isBaslangicTarihi = '',
+    this.isSuresiVeyaTeslim = '30 İş Günü',
+    this.gecikmeCezasi = 'Günlük binde 2 gecikme cezası',
+    this.garantiSuresi = '12 Ay İşçilik Kusur Garantisi',
+    this.konaklamaVarMi = true,
+    this.yemekVarMi = true,
+    this.ulasimVarMi = true,
+    this.sgkVeIsgSarti = '6331 Sayılı İSG Kanunu ve 5510 Sayılı SGK mevzuatına tam uyum zorunludur.',
+    this.malzemeAletSarti = 'Ana inşaat malzemeleri işverene, el aletleri yükleniciye aittir.',
+    this.ozelSartlar = '',
+    this.hedefOzelEkipId = '',
+    this.hedefOzelEkipAdi = '',
   });
+
+  PazarAnlasmaTeklifi copyWith({
+    String? id,
+    String? ilanId,
+    String? ilanBaslik,
+    String? gonderenUid,
+    String? gonderenAd,
+    String? gonderenTelefon,
+    String? gonderenTeamId,
+    String? aliciUid,
+    String? aliciAd,
+    String? aliciTelefon,
+    String? brans,
+    String? ekipAdi,
+    String? santiyeId,
+    String? santiyeAdi,
+    String? ucretTipi,
+    String? isBirimi,
+    double? birimUcret,
+    double? tahminiIsMiktari,
+    int? ekipKisiSayisi,
+    String? durum,
+    List<Map<String, dynamic>>? mesajlar,
+    DateTime? guncellenmeTarihi,
+    String? anlasmaTuru,
+    String? sozlesmeTipi,
+    bool? noterOnayliMi,
+    String? isverenTcVergiNo,
+    String? yukleniciTcVergiNo,
+    String? odemeYontemi,
+    String? odemePeriyodu,
+    double? avansTutari,
+    String? isBaslangicTarihi,
+    String? isSuresiVeyaTeslim,
+    String? gecikmeCezasi,
+    String? garantiSuresi,
+    bool? konaklamaVarMi,
+    bool? yemekVarMi,
+    bool? ulasimVarMi,
+    String? sgkVeIsgSarti,
+    String? malzemeAletSarti,
+    String? ozelSartlar,
+    String? hedefOzelEkipId,
+    String? hedefOzelEkipAdi,
+  }) {
+    return PazarAnlasmaTeklifi(
+      id: id ?? this.id,
+      ilanId: ilanId ?? this.ilanId,
+      ilanBaslik: ilanBaslik ?? this.ilanBaslik,
+      gonderenUid: gonderenUid ?? this.gonderenUid,
+      gonderenAd: gonderenAd ?? this.gonderenAd,
+      gonderenTelefon: gonderenTelefon ?? this.gonderenTelefon,
+      gonderenTeamId: gonderenTeamId ?? this.gonderenTeamId,
+      aliciUid: aliciUid ?? this.aliciUid,
+      aliciAd: aliciAd ?? this.aliciAd,
+      aliciTelefon: aliciTelefon ?? this.aliciTelefon,
+      brans: brans ?? this.brans,
+      ekipAdi: ekipAdi ?? this.ekipAdi,
+      santiyeId: santiyeId ?? this.santiyeId,
+      santiyeAdi: santiyeAdi ?? this.santiyeAdi,
+      ucretTipi: ucretTipi ?? this.ucretTipi,
+      isBirimi: isBirimi ?? this.isBirimi,
+      birimUcret: birimUcret ?? this.birimUcret,
+      tahminiIsMiktari: tahminiIsMiktari ?? this.tahminiIsMiktari,
+      ekipKisiSayisi: ekipKisiSayisi ?? this.ekipKisiSayisi,
+      durum: durum ?? this.durum,
+      mesajlar: mesajlar ?? this.mesajlar,
+      guncellenmeTarihi: guncellenmeTarihi ?? this.guncellenmeTarihi,
+      anlasmaTuru: anlasmaTuru ?? this.anlasmaTuru,
+      sozlesmeTipi: sozlesmeTipi ?? this.sozlesmeTipi,
+      noterOnayliMi: noterOnayliMi ?? this.noterOnayliMi,
+      isverenTcVergiNo: isverenTcVergiNo ?? this.isverenTcVergiNo,
+      yukleniciTcVergiNo: yukleniciTcVergiNo ?? this.yukleniciTcVergiNo,
+      odemeYontemi: odemeYontemi ?? this.odemeYontemi,
+      odemePeriyodu: odemePeriyodu ?? this.odemePeriyodu,
+      avansTutari: avansTutari ?? this.avansTutari,
+      isBaslangicTarihi: isBaslangicTarihi ?? this.isBaslangicTarihi,
+      isSuresiVeyaTeslim: isSuresiVeyaTeslim ?? this.isSuresiVeyaTeslim,
+      gecikmeCezasi: gecikmeCezasi ?? this.gecikmeCezasi,
+      garantiSuresi: garantiSuresi ?? this.garantiSuresi,
+      konaklamaVarMi: konaklamaVarMi ?? this.konaklamaVarMi,
+      yemekVarMi: yemekVarMi ?? this.yemekVarMi,
+      ulasimVarMi: ulasimVarMi ?? this.ulasimVarMi,
+      sgkVeIsgSarti: sgkVeIsgSarti ?? this.sgkVeIsgSarti,
+      malzemeAletSarti: malzemeAletSarti ?? this.malzemeAletSarti,
+      ozelSartlar: ozelSartlar ?? this.ozelSartlar,
+      hedefOzelEkipId: hedefOzelEkipId ?? this.hedefOzelEkipId,
+      hedefOzelEkipAdi: hedefOzelEkipAdi ?? this.hedefOzelEkipAdi,
+    );
+  }
 
   String get birimMetni {
     if (isBirimi.isNotEmpty) return isBirimi;
@@ -834,6 +1162,26 @@ class PazarAnlasmaTeklifi {
       'durum': durum,
       'mesajlar': mesajlar,
       'guncellenmeTarihi': Timestamp.fromDate(guncellenmeTarihi),
+      'anlasmaTuru': anlasmaTuru,
+      'sozlesmeTipi': sozlesmeTipi,
+      'noterOnayliMi': noterOnayliMi,
+      'isverenTcVergiNo': isverenTcVergiNo,
+      'yukleniciTcVergiNo': yukleniciTcVergiNo,
+      'odemeYontemi': odemeYontemi,
+      'odemePeriyodu': odemePeriyodu,
+      'avansTutari': avansTutari,
+      'isBaslangicTarihi': isBaslangicTarihi,
+      'isSuresiVeyaTeslim': isSuresiVeyaTeslim,
+      'gecikmeCezasi': gecikmeCezasi,
+      'garantiSuresi': garantiSuresi,
+      'konaklamaVarMi': konaklamaVarMi,
+      'yemekVarMi': yemekVarMi,
+      'ulasimVarMi': ulasimVarMi,
+      'sgkVeIsgSarti': sgkVeIsgSarti,
+      'malzemeAletSarti': malzemeAletSarti,
+      'ozelSartlar': ozelSartlar,
+      'hedefOzelEkipId': hedefOzelEkipId,
+      'hedefOzelEkipAdi': hedefOzelEkipAdi,
     };
   }
 
@@ -846,6 +1194,7 @@ class PazarAnlasmaTeklifi {
       parsedDate = DateTime.tryParse(rawDate) ?? DateTime.now();
     }
     final rawMsgs = map['mesajlar'] as List<dynamic>? ?? const [];
+    final int kisi = ((map['ekipKisiSayisi'] ?? 1) as num).toInt();
     return PazarAnlasmaTeklifi(
       id: (map['id'] ?? '').toString(),
       ilanId: (map['ilanId'] ?? '').toString(),
@@ -865,7 +1214,7 @@ class PazarAnlasmaTeklifi {
       isBirimi: (map['isBirimi'] ?? '').toString(),
       birimUcret: ((map['birimUcret'] ?? 0) as num).toDouble(),
       tahminiIsMiktari: ((map['tahminiIsMiktari'] ?? 1) as num).toDouble(),
-      ekipKisiSayisi: ((map['ekipKisiSayisi'] ?? 1) as num).toInt(),
+      ekipKisiSayisi: kisi,
       durum: (map['durum'] ?? 'bekliyor').toString(),
       mesajlar:
           rawMsgs
@@ -873,6 +1222,26 @@ class PazarAnlasmaTeklifi {
               .map((m) => Map<String, dynamic>.from(m))
               .toList(),
       guncellenmeTarihi: parsedDate,
+      anlasmaTuru: (map['anlasmaTuru'] ?? (kisi > 1 ? 'ekip_projeye' : 'isci_ekibe')).toString(),
+      sozlesmeTipi: (map['sozlesmeTipi'] ?? 'resmi_taseron').toString(),
+      noterOnayliMi: map['noterOnayliMi'] == true,
+      isverenTcVergiNo: (map['isverenTcVergiNo'] ?? '').toString(),
+      yukleniciTcVergiNo: (map['yukleniciTcVergiNo'] ?? '').toString(),
+      odemeYontemi: (map['odemeYontemi'] ?? 'nakit_havale').toString(),
+      odemePeriyodu: (map['odemePeriyodu'] ?? 'haftalik').toString(),
+      avansTutari: ((map['avansTutari'] ?? 0) as num).toDouble(),
+      isBaslangicTarihi: (map['isBaslangicTarihi'] ?? '').toString(),
+      isSuresiVeyaTeslim: (map['isSuresiVeyaTeslim'] ?? '30 İş Günü').toString(),
+      gecikmeCezasi: (map['gecikmeCezasi'] ?? 'Günlük binde 2 gecikme cezası').toString(),
+      garantiSuresi: (map['garantiSuresi'] ?? '12 Ay İşçilik Kusur Garantisi').toString(),
+      konaklamaVarMi: (map['konaklamaVarMi'] ?? true) == true,
+      yemekVarMi: (map['yemekVarMi'] ?? true) == true,
+      ulasimVarMi: (map['ulasimVarMi'] ?? true) == true,
+      sgkVeIsgSarti: (map['sgkVeIsgSarti'] ?? '6331 Sayılı İSG Kanunu ve 5510 Sayılı SGK mevzuatına tam uyum zorunludur.').toString(),
+      malzemeAletSarti: (map['malzemeAletSarti'] ?? 'Ana inşaat malzemeleri işverene, el aletleri yükleniciye aittir.').toString(),
+      ozelSartlar: (map['ozelSartlar'] ?? '').toString(),
+      hedefOzelEkipId: (map['hedefOzelEkipId'] ?? '').toString(),
+      hedefOzelEkipAdi: (map['hedefOzelEkipAdi'] ?? '').toString(),
     );
   }
 }
@@ -1348,12 +1717,13 @@ class PanelGlassWidgets {
     return Container(
       width: size,
       height: size,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            color.withValues(alpha: isDark ? 0.22 : 0.18),
+            color.withValues(alpha: isDark ? 0.24 : 0.18),
             (isDark
                     ? color.withValues(alpha: 0.12)
                     : color.withValues(alpha: 0.08))
@@ -1362,10 +1732,21 @@ class PanelGlassWidgets {
         ),
         borderRadius: BorderRadius.circular(compact ? 12 : 14),
         border: Border.all(
-          color: color.withValues(alpha: isDark ? 0.25 : 0.20),
+          color: color.withValues(alpha: isDark ? 0.28 : 0.22),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: isDark ? 0.18 : 0.10),
+            blurRadius: compact ? 8 : 12,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
-      child: Icon(icon, color: color, size: compact ? 18 : 24),
+      child: SahaAnimasyonluIkon(
+        icon: icon,
+        color: color,
+        size: compact ? 18 : 24,
+      ),
     );
   }
 }

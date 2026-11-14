@@ -17,6 +17,7 @@ import 'puanlama_servisi.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:intl/intl.dart';
 import 'tema_ayarlari.dart';
+import 'format_yardimcisi.dart';
 import 'models/kullanici_saha_profili.dart';
 import 'santiye_ve_isci_merkezi_ekrani.dart';
 
@@ -26,10 +27,12 @@ const double _shellDockFabPadding = 96;
 class IsciEkrani extends StatefulWidget {
   final String teamId;
   final bool otomatikTurAktif;
+  final double ustEkBosluk;
   const IsciEkrani({
     super.key,
     required this.teamId,
     this.otomatikTurAktif = true,
+    this.ustEkBosluk = 0.0,
   });
 
   @override
@@ -78,10 +81,7 @@ class _IsciEkraniState extends State<IsciEkrani>
   };
 
   String _turkceKucukHarf(String metin) {
-    return metin
-        .replaceAll('I', 'ı')
-        .replaceAll('İ', 'i')
-        .toLowerCase();
+    return metin.replaceAll('I', 'ı').replaceAll('İ', 'i').toLowerCase();
   }
 
   int _turkceMetinKarsilastir(String a, String b) {
@@ -107,6 +107,7 @@ class _IsciEkraniState extends State<IsciEkrani>
 
     return aa.length.compareTo(bb.length);
   }
+
   @override
   void initState() {
     super.initState();
@@ -123,10 +124,9 @@ class _IsciEkraniState extends State<IsciEkrani>
     _demoSlideAnimation = Tween<Offset>(
       begin: const Offset(0, 0.12),
       end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _demoAnimController,
-      curve: Curves.easeOutBack,
-    ));
+    ).animate(
+      CurvedAnimation(parent: _demoAnimController, curve: Curves.easeOutBack),
+    );
 
     if (widget.otomatikTurAktif) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -222,7 +222,6 @@ class _IsciEkraniState extends State<IsciEkrani>
     ];
   }
 
-
   // İşçi Ekleme veya Düzenleme Diyaloğu
   Future<void> _isciEkleVeyaDuzenleDialog(
     FirestoreServisi servisi, {
@@ -230,12 +229,12 @@ class _IsciEkraniState extends State<IsciEkrani>
   }) async {
     if (mevcutIsci != null) {
       _adController.text = mevcutIsci.ad;
-      _maasController.text = mevcutIsci.gunlukMaas.toString();
+      _maasController.text = Formatlayici.inputMetni(mevcutIsci.gunlukMaas);
     } else {
       _adController.clear();
       _maasController.clear();
     }
-    
+
     String seciliTur = mevcutIsci?.isciTuru ?? "Çekirdek Ekip";
 
     showGeneralDialog(
@@ -301,32 +300,54 @@ class _IsciEkraniState extends State<IsciEkrani>
                                 label: const Text("Çekirdek Ekip"),
                                 selected: seciliTur == "Çekirdek Ekip",
                                 onSelected: (val) {
-                                  if (val) setStateDialog(() => seciliTur = "Çekirdek Ekip");
+                                  if (val)
+                                    setStateDialog(
+                                      () => seciliTur = "Çekirdek Ekip",
+                                    );
                                 },
-                                selectedColor: _themePrimary.withValues(alpha: 0.3),
+                                selectedColor: _themePrimary.withValues(
+                                  alpha: 0.3,
+                                ),
                                 labelStyle: TextStyle(
-                                  color: seciliTur == "Çekirdek Ekip" ? Colors.white : Colors.grey,
+                                  color:
+                                      seciliTur == "Çekirdek Ekip"
+                                          ? Colors.white
+                                          : Colors.grey,
                                   fontWeight: FontWeight.bold,
                                 ),
-                                backgroundColor: Colors.white.withValues(alpha: 0.05),
+                                backgroundColor: Colors.white.withValues(
+                                  alpha: 0.05,
+                                ),
                                 side: BorderSide.none,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
                               ),
                               const SizedBox(width: 12),
                               ChoiceChip(
                                 label: const Text("Misafir"),
                                 selected: seciliTur == "Misafir",
                                 onSelected: (val) {
-                                  if (val) setStateDialog(() => seciliTur = "Misafir");
+                                  if (val)
+                                    setStateDialog(() => seciliTur = "Misafir");
                                 },
-                                selectedColor: _themePrimary.withValues(alpha: 0.3),
+                                selectedColor: _themePrimary.withValues(
+                                  alpha: 0.3,
+                                ),
                                 labelStyle: TextStyle(
-                                  color: seciliTur == "Misafir" ? Colors.white : Colors.grey,
+                                  color:
+                                      seciliTur == "Misafir"
+                                          ? Colors.white
+                                          : Colors.grey,
                                   fontWeight: FontWeight.bold,
                                 ),
-                                backgroundColor: Colors.white.withValues(alpha: 0.05),
+                                backgroundColor: Colors.white.withValues(
+                                  alpha: 0.05,
+                                ),
                                 side: BorderSide.none,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
                               ),
                             ],
                           ),
@@ -356,13 +377,16 @@ class _IsciEkraniState extends State<IsciEkrani>
                           // MAAŞ INPUT
                           TextField(
                             controller: _maasController,
-                            keyboardType: TextInputType.number,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: const [SayiFormatlayici()],
                             style: const TextStyle(color: Colors.white),
                             decoration: InputDecoration(
                               hintText: "Günlük Maaş (TL)",
                               hintStyle: TextStyle(color: Colors.grey[400]),
                               prefixIcon: const Icon(
-                                Icons.attach_money,
+                                Icons.currency_lira_rounded,
                                 color: Colors.grey,
                               ),
                               filled: true,
@@ -397,9 +421,9 @@ class _IsciEkraniState extends State<IsciEkrani>
                                       final isci = Isci(
                                         id: mevcutIsci?.id,
                                         ad: _adController.text.trim(),
-                                        gunlukMaas:
-                                            double.tryParse(_maasController.text) ??
-                                            0,
+                                        gunlukMaas: Formatlayici.parse(
+                                          _maasController.text,
+                                        ),
                                         isciTuru: seciliTur,
                                         linkedUserId: mevcutIsci?.linkedUserId,
                                       );
@@ -410,11 +434,16 @@ class _IsciEkraniState extends State<IsciEkrani>
                                           isci,
                                         );
                                       } else {
-                                        await servisi.isciEkle(widget.teamId, isci);
+                                        await servisi.isciEkle(
+                                          widget.teamId,
+                                          isci,
+                                        );
                                       }
                                       if (mounted && ctx.mounted) {
                                         Navigator.pop(ctx);
-                                        PuanlamaServisi.islemSonrasiKontrolEtVeGoster(context);
+                                        PuanlamaServisi.islemSonrasiKontrolEtVeGoster(
+                                          context,
+                                        );
                                       }
                                     }
                                   },
@@ -532,11 +561,17 @@ class _IsciEkraniState extends State<IsciEkrani>
                               onPressed: () async {
                                 Navigator.pop(ctx);
                                 try {
-                                  await servisi.isciSil(widget.teamId, isciId, isciAdi);
+                                  await servisi.isciSil(
+                                    widget.teamId,
+                                    isciId,
+                                    isciAdi,
+                                  );
                                 } catch (e) {
                                   if (mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text('Silme hatası: $e')),
+                                      SnackBar(
+                                        content: Text('Silme hatası: $e'),
+                                      ),
                                     );
                                   }
                                 }
@@ -572,7 +607,11 @@ class _IsciEkraniState extends State<IsciEkrani>
     );
   }
 
-  Future<void> _hesapBaglaDialog(FirestoreServisi servisi, Isci isci, List<Isci> tumIsciler) async {
+  Future<void> _hesapBaglaDialog(
+    FirestoreServisi servisi,
+    Isci isci,
+    List<Isci> tumIsciler,
+  ) async {
     Map<String, dynamic>? seciliUye;
 
     showDialog(
@@ -626,7 +665,8 @@ class _IsciEkraniState extends State<IsciEkrani>
                     child: StreamBuilder<List<Map<String, dynamic>>>(
                       stream: servisi.getEkipUyeleriStream(widget.teamId),
                       builder: (context, snapshot) {
-                        if (snapshot.connectionState == ConnectionState.waiting) {
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
                           return const Center(
                             child: Padding(
                               padding: EdgeInsets.all(24.0),
@@ -640,17 +680,26 @@ class _IsciEkraniState extends State<IsciEkrani>
                             style: const TextStyle(color: Colors.redAccent),
                           );
                         }
-                        
+
                         final tumUyeler = snapshot.data ?? [];
-                        
+
                         // Zaten eşleşmiş Uid'leri bul
-                        final bagliUidler = tumIsciler
-                            .where((i) => i.id != isci.id && i.linkedUserId != null)
-                            .map((i) => i.linkedUserId!)
-                            .toSet();
+                        final bagliUidler =
+                            tumIsciler
+                                .where(
+                                  (i) =>
+                                      i.id != isci.id && i.linkedUserId != null,
+                                )
+                                .map((i) => i.linkedUserId!)
+                                .toSet();
 
                         // Eşleşmemiş üyeleri filtrele
-                        final uyeler = tumUyeler.where((uye) => !bagliUidler.contains(uye['uid'])).toList();
+                        final uyeler =
+                            tumUyeler
+                                .where(
+                                  (uye) => !bagliUidler.contains(uye['uid']),
+                                )
+                                .toList();
 
                         if (uyeler.isEmpty) {
                           return Padding(
@@ -662,14 +711,20 @@ class _IsciEkraniState extends State<IsciEkrani>
                                   Icon(
                                     Icons.group_off_rounded,
                                     size: 44,
-                                    color: isDark ? Colors.grey[600] : Colors.grey[400],
+                                    color:
+                                        isDark
+                                            ? Colors.grey[600]
+                                            : Colors.grey[400],
                                   ),
                                   const SizedBox(height: 12),
                                   Text(
                                     'Bağlanabilecek uygun üye kalmadı.',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
-                                      color: isDark ? Colors.grey[400] : Colors.grey[600],
+                                      color:
+                                          isDark
+                                              ? Colors.grey[400]
+                                              : Colors.grey[600],
                                       fontSize: 14,
                                       fontWeight: FontWeight.w500,
                                     ),
@@ -679,7 +734,10 @@ class _IsciEkraniState extends State<IsciEkrani>
                                     '(Tüm ekip üyeleri zaten eşleştirilmiş)',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
-                                      color: isDark ? Colors.grey[600] : Colors.grey[500],
+                                      color:
+                                          isDark
+                                              ? Colors.grey[600]
+                                              : Colors.grey[500],
                                       fontSize: 11,
                                       fontStyle: FontStyle.italic,
                                     ),
@@ -704,13 +762,19 @@ class _IsciEkraniState extends State<IsciEkrani>
                               shrinkWrap: true,
                               itemCount: uyeler.length,
                               padding: const EdgeInsets.only(right: 8),
-                              separatorBuilder: (context, index) => const SizedBox(height: 8),
+                              separatorBuilder:
+                                  (context, index) => const SizedBox(height: 8),
                               itemBuilder: (context, index) {
                                 final uye = uyeler[index];
-                                final String username = uye['username'] ?? 'İsimsiz';
+                                final String username =
+                                    uye['username'] ?? 'İsimsiz';
                                 final String email = uye['email'] ?? '';
-                                final bool isSelected = seciliUye?['uid'] == uye['uid'];
-                                final String ilkHarf = username.isNotEmpty ? username[0].toUpperCase() : '?';
+                                final bool isSelected =
+                                    seciliUye?['uid'] == uye['uid'];
+                                final String ilkHarf =
+                                    username.isNotEmpty
+                                        ? username[0].toUpperCase()
+                                        : '?';
 
                                 return InkWell(
                                   onTap: () {
@@ -721,16 +785,33 @@ class _IsciEkraniState extends State<IsciEkrani>
                                   borderRadius: BorderRadius.circular(14),
                                   child: AnimatedContainer(
                                     duration: const Duration(milliseconds: 180),
-                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 10,
+                                    ),
                                     decoration: BoxDecoration(
-                                      color: isSelected
-                                          ? const Color(0xFF3B82F6).withValues(alpha: isDark ? 0.15 : 0.08)
-                                          : (isDark ? Colors.white.withValues(alpha: 0.02) : Colors.grey[50]),
+                                      color:
+                                          isSelected
+                                              ? const Color(
+                                                0xFF3B82F6,
+                                              ).withValues(
+                                                alpha: isDark ? 0.15 : 0.08,
+                                              )
+                                              : (isDark
+                                                  ? Colors.white.withValues(
+                                                    alpha: 0.02,
+                                                  )
+                                                  : Colors.grey[50]),
                                       borderRadius: BorderRadius.circular(14),
                                       border: Border.all(
-                                        color: isSelected
-                                            ? const Color(0xFF3B82F6)
-                                            : (isDark ? Colors.white.withValues(alpha: 0.06) : Colors.grey[200]!),
+                                        color:
+                                            isSelected
+                                                ? const Color(0xFF3B82F6)
+                                                : (isDark
+                                                    ? Colors.white.withValues(
+                                                      alpha: 0.06,
+                                                    )
+                                                    : Colors.grey[200]!),
                                         width: isSelected ? 1.5 : 1.0,
                                       ),
                                     ),
@@ -739,15 +820,21 @@ class _IsciEkraniState extends State<IsciEkrani>
                                         // Profil Avatarı
                                         CircleAvatar(
                                           radius: 16,
-                                          backgroundColor: isSelected
-                                              ? const Color(0xFF3B82F6)
-                                              : (isDark ? Colors.grey[800] : Colors.grey[300]),
+                                          backgroundColor:
+                                              isSelected
+                                                  ? const Color(0xFF3B82F6)
+                                                  : (isDark
+                                                      ? Colors.grey[800]
+                                                      : Colors.grey[300]),
                                           child: Text(
                                             ilkHarf,
                                             style: TextStyle(
-                                              color: isSelected
-                                                  ? Colors.white
-                                                  : (isDark ? Colors.grey[200] : Colors.grey[700]),
+                                              color:
+                                                  isSelected
+                                                      ? Colors.white
+                                                      : (isDark
+                                                          ? Colors.grey[200]
+                                                          : Colors.grey[700]),
                                               fontWeight: FontWeight.bold,
                                               fontSize: 12,
                                             ),
@@ -757,13 +844,20 @@ class _IsciEkraniState extends State<IsciEkrani>
                                         // Üye Bilgileri
                                         Expanded(
                                           child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
                                             children: [
                                               Text(
                                                 username,
                                                 style: TextStyle(
-                                                  color: isDark ? Colors.white : Colors.black87,
-                                                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                                                  color:
+                                                      isDark
+                                                          ? Colors.white
+                                                          : Colors.black87,
+                                                  fontWeight:
+                                                      isSelected
+                                                          ? FontWeight.w600
+                                                          : FontWeight.w500,
                                                   fontSize: 13,
                                                 ),
                                               ),
@@ -771,7 +865,10 @@ class _IsciEkraniState extends State<IsciEkrani>
                                               Text(
                                                 email,
                                                 style: TextStyle(
-                                                  color: isDark ? Colors.grey[500] : Colors.grey[500],
+                                                  color:
+                                                      isDark
+                                                          ? Colors.grey[500]
+                                                          : Colors.grey[500],
                                                   fontSize: 11,
                                                 ),
                                               ),
@@ -780,18 +877,26 @@ class _IsciEkraniState extends State<IsciEkrani>
                                         ),
                                         // Seçim İndikatörü (Radyo Buton)
                                         AnimatedContainer(
-                                          duration: const Duration(milliseconds: 180),
+                                          duration: const Duration(
+                                            milliseconds: 180,
+                                          ),
                                           width: 18,
                                           height: 18,
                                           decoration: BoxDecoration(
                                             shape: BoxShape.circle,
                                             border: Border.all(
-                                              color: isSelected
-                                                  ? const Color(0xFF3B82F6)
-                                                  : (isDark ? Colors.grey[700]! : Colors.grey[400]!),
+                                              color:
+                                                  isSelected
+                                                      ? const Color(0xFF3B82F6)
+                                                      : (isDark
+                                                          ? Colors.grey[700]!
+                                                          : Colors.grey[400]!),
                                               width: isSelected ? 5.5 : 1.5,
                                             ),
-                                            color: isSelected ? Colors.transparent : Colors.transparent,
+                                            color:
+                                                isSelected
+                                                    ? Colors.transparent
+                                                    : Colors.transparent,
                                           ),
                                         ),
                                       ],
@@ -823,51 +928,69 @@ class _IsciEkraniState extends State<IsciEkrani>
                     backgroundColor: const Color(0xFF3B82F6),
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  onPressed: seciliUye == null
-                      ? null
-                      : () async {
-                          try {
-                            await servisi.isciyiUidIleHesabaBagla(
-                              widget.teamId,
-                              isci.id!,
-                              seciliUye!['uid'],
-                              seciliUye!['email'],
-                            );
-                            if (mounted && ctx.mounted) Navigator.pop(ctx);
-                          } catch (e) {
-                            if (mounted && context.mounted) {
-                              showDialog(
-                                context: context,
-                                builder: (errCtx) => AlertDialog(
-                                  backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-                                  title: Text(
-                                    'Hata',
-                                    style: TextStyle(
-                                      color: isDark ? Colors.white : Colors.black87,
-                                    ),
-                                  ),
-                                  content: Text(
-                                    e.toString().replaceAll('Exception: ', ''),
-                                    style: TextStyle(
-                                      color: isDark ? Colors.grey[350] : Colors.black87,
-                                    ),
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(errCtx),
-                                      child: const Text('Tamam'),
-                                    ),
-                                  ],
-                                ),
+                  onPressed:
+                      seciliUye == null
+                          ? null
+                          : () async {
+                            try {
+                              await servisi.isciyiUidIleHesabaBagla(
+                                widget.teamId,
+                                isci.id!,
+                                seciliUye!['uid'],
+                                seciliUye!['email'],
                               );
+                              if (mounted && ctx.mounted) Navigator.pop(ctx);
+                            } catch (e) {
+                              if (mounted && context.mounted) {
+                                showDialog(
+                                  context: context,
+                                  builder:
+                                      (errCtx) => AlertDialog(
+                                        backgroundColor:
+                                            isDark
+                                                ? const Color(0xFF1E1E1E)
+                                                : Colors.white,
+                                        title: Text(
+                                          'Hata',
+                                          style: TextStyle(
+                                            color:
+                                                isDark
+                                                    ? Colors.white
+                                                    : Colors.black87,
+                                          ),
+                                        ),
+                                        content: Text(
+                                          e.toString().replaceAll(
+                                            'Exception: ',
+                                            '',
+                                          ),
+                                          style: TextStyle(
+                                            color:
+                                                isDark
+                                                    ? Colors.grey[350]
+                                                    : Colors.black87,
+                                          ),
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed:
+                                                () => Navigator.pop(errCtx),
+                                            child: const Text('Tamam'),
+                                          ),
+                                        ],
+                                      ),
+                                );
+                              }
                             }
-                          }
-                        },
+                          },
                   child: const Text(
                     'Bağla',
                     style: TextStyle(fontWeight: FontWeight.bold),
@@ -884,18 +1007,26 @@ class _IsciEkraniState extends State<IsciEkrani>
   Future<void> _baglantiKaldir(FirestoreServisi servisi, Isci isci) async {
     final bool? onay = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Bağlantıyı Kaldır'),
-        content: const Text('Bu işçinin hesap bağlantısını kaldırmak istediğinize emin misiniz?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('İptal')),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
-            child: const Text('Kaldır'),
+      builder:
+          (ctx) => AlertDialog(
+            title: const Text('Bağlantıyı Kaldır'),
+            content: const Text(
+              'Bu işçinin hesap bağlantısını kaldırmak istediğinize emin misiniz?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('İptal'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.redAccent,
+                ),
+                child: const Text('Kaldır'),
+              ),
+            ],
           ),
-        ],
-      ),
     );
 
     if (onay == true) {
@@ -905,16 +1036,17 @@ class _IsciEkraniState extends State<IsciEkrani>
         if (mounted) {
           showDialog(
             context: context,
-            builder: (errCtx) => AlertDialog(
-              title: const Text('Hata'),
-              content: Text(e.toString().replaceAll('Exception: ', '')),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(errCtx),
-                  child: const Text('Tamam'),
+            builder:
+                (errCtx) => AlertDialog(
+                  title: const Text('Hata'),
+                  content: Text(e.toString().replaceAll('Exception: ', '')),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(errCtx),
+                      child: const Text('Tamam'),
+                    ),
+                  ],
                 ),
-              ],
-            ),
           );
         }
       }
@@ -934,19 +1066,21 @@ class _IsciEkraniState extends State<IsciEkrani>
         decoration: InputDecoration(
           hintText: 'İşçi Ara...',
           prefixIcon: const Icon(Icons.search),
-          suffixIcon: _searchQuery.isNotEmpty
-              ? IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() {
-                      _searchQuery = '';
-                    });
-                  },
-                )
-              : null,
+          suffixIcon:
+              _searchQuery.isNotEmpty
+                  ? IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() {
+                        _searchQuery = '';
+                      });
+                    },
+                  )
+                  : null,
           filled: true,
-          fillColor: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white,
+          fillColor:
+              isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white,
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
             borderSide: BorderSide.none,
@@ -957,7 +1091,11 @@ class _IsciEkraniState extends State<IsciEkrani>
     );
   }
 
-  Future<void> _iscileriMetinOlarakPaylas(BuildContext context, bool isFinans, String teamId) async {
+  Future<void> _iscileriMetinOlarakPaylas(
+    BuildContext context,
+    bool isFinans,
+    String teamId,
+  ) async {
     try {
       final user = Provider.of<UserModel?>(context, listen: false);
       final servisi = FirestoreServisi(kullaniciId: user?.uid ?? '');
@@ -965,7 +1103,9 @@ class _IsciEkraniState extends State<IsciEkrani>
       if (isciler.isEmpty) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Paylaşılacak işçi kaydı bulunamadı.')),
+            const SnackBar(
+              content: Text('Paylaşılacak işçi kaydı bulunamadı.'),
+            ),
           );
         }
         return;
@@ -979,7 +1119,10 @@ class _IsciEkraniState extends State<IsciEkrani>
       sb.writeln('──────────────────────────────');
       for (int i = 0; i < isciler.length; i++) {
         final isci = isciler[i];
-        final maasText = isFinans ? ' | Günlük: ${isci.gunlukMaas.toStringAsFixed(0)} ₺' : '';
+        final maasText =
+            isFinans
+                ? ' | Günlük: ${isci.gunlukMaas.toStringAsFixed(0)} ₺'
+                : '';
         sb.writeln('${i + 1}. ${isci.ad} (${isci.isciTuru})$maasText');
       }
       sb.writeln('──────────────────────────────');
@@ -995,9 +1138,9 @@ class _IsciEkraniState extends State<IsciEkrani>
       await Share.share(sb.toString(), sharePositionOrigin: origin);
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Paylaşım hatası: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Paylaşım hatası: $e')));
       }
     }
   }
@@ -1023,11 +1166,17 @@ class _IsciEkraniState extends State<IsciEkrani>
             onTourPressed: () => _turBaslat(zorla: true),
             actions: [
               Builder(
-                builder: (btnCtx) => IconButton(
-                  icon: const Icon(Icons.share_rounded),
-                  tooltip: 'İşçi Listesini Paylaş',
-                  onPressed: () => _iscileriMetinOlarakPaylas(btnCtx, isFinans, widget.teamId),
-                ),
+                builder:
+                    (btnCtx) => IconButton(
+                      icon: const Icon(Icons.share_rounded),
+                      tooltip: 'İşçi Listesini Paylaş',
+                      onPressed:
+                          () => _iscileriMetinOlarakPaylas(
+                            btnCtx,
+                            isFinans,
+                            widget.teamId,
+                          ),
+                    ),
               ),
             ],
           ),
@@ -1046,35 +1195,44 @@ class _IsciEkraniState extends State<IsciEkrani>
                       return ListView(
                         padding: EdgeInsets.fromLTRB(
                           16,
-                          FloatingLiquidAppBar.topPadding(context, extra: 4),
+                          FloatingLiquidAppBar.topPadding(
+                            context,
+                            extra: 4 + widget.ustEkBosluk,
+                          ),
                           16,
                           _shellDockBodyPadding,
                         ),
                         children: [
                           _buildSearchField(isDark),
                           const SizedBox(height: 16),
-                          const ShimmerYukleniyor(satirSayisi: 6, shrinkWrap: true),
+                          const ShimmerYukleniyor(
+                            satirSayisi: 6,
+                            shrinkWrap: true,
+                          ),
                         ],
                       );
                     }
 
-                    final gercekIsciler = snapshot.hasData
-                        ? [...snapshot.data!]
-                        : <Isci>[];
-                    gercekIsciler.sort((a, b) => _turkceMetinKarsilastir(a.ad, b.ad));
+                    final gercekIsciler =
+                        snapshot.hasData ? [...snapshot.data!] : <Isci>[];
+                    gercekIsciler.sort(
+                      (a, b) => _turkceMetinKarsilastir(a.ad, b.ad),
+                    );
 
                     // Arama filtresi
-                    final searchFiltreli = gercekIsciler.where((i) {
-                      if (_searchQuery.isEmpty) return true;
-                      return _turkceKucukHarf(i.ad).contains(_searchQuery);
-                    }).toList();
+                    final searchFiltreli =
+                        gercekIsciler.where((i) {
+                          if (_searchQuery.isEmpty) return true;
+                          return _turkceKucukHarf(i.ad).contains(_searchQuery);
+                        }).toList();
 
                     // Üye rolunde: sadece kendi bağlı işçisini göster
-                    final filtrelenmisIsciler = isFinans
-                        ? searchFiltreli
-                        : searchFiltreli
-                            .where((i) => i.linkedUserId == user?.uid)
-                            .toList();
+                    final filtrelenmisIsciler =
+                        isFinans
+                            ? searchFiltreli
+                            : searchFiltreli
+                                .where((i) => i.linkedUserId == user?.uid)
+                                .toList();
 
                     return AnimatedBuilder(
                       animation: _demoAnimController,
@@ -1085,7 +1243,10 @@ class _IsciEkraniState extends State<IsciEkrani>
                         return ListView(
                           padding: EdgeInsets.fromLTRB(
                             16,
-                            FloatingLiquidAppBar.topPadding(context, extra: 4),
+                            FloatingLiquidAppBar.topPadding(
+                              context,
+                              extra: 4 + widget.ustEkBosluk,
+                            ),
                             16,
                             _shellDockBodyPadding,
                           ),
@@ -1096,9 +1257,13 @@ class _IsciEkraniState extends State<IsciEkrani>
                             ),
 
                             // Özel Taşeron Ekipleri (Hakediş & Puantaj Parantezi)
-                            if (ozelEkipler.isNotEmpty && _searchQuery.isEmpty) ...[
+                            if (ozelEkipler.isNotEmpty &&
+                                _searchQuery.isEmpty) ...[
                               Padding(
-                                padding: const EdgeInsets.only(bottom: 8.0, top: 2.0),
+                                padding: const EdgeInsets.only(
+                                  bottom: 8.0,
+                                  top: 2.0,
+                                ),
                                 child: Row(
                                   children: [
                                     const Icon(
@@ -1145,17 +1310,20 @@ class _IsciEkraniState extends State<IsciEkrani>
                               for (final ekip in ozelEkipler)
                                 Padding(
                                   padding: const EdgeInsets.only(bottom: 12.0),
-                                  child: SantiyeEkipYardimcisi.buildOzelEkipKarti(
-                                    context: context,
-                                    teamId: widget.teamId,
-                                    ekip: ekip,
-                                    servisi: servisi,
-                                    privacyHidden: !isFinans,
-                                    isDark: isDark,
-                                  ),
+                                  child:
+                                      SantiyeEkipYardimcisi.buildOzelEkipKarti(
+                                        context: context,
+                                        teamId: widget.teamId,
+                                        ekip: ekip,
+                                        servisi: servisi,
+                                        privacyHidden: !isFinans,
+                                        isDark: isDark,
+                                      ),
                                 ),
                               Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 8.0),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8.0,
+                                ),
                                 child: Row(
                                   children: [
                                     Icon(
@@ -1189,15 +1357,21 @@ class _IsciEkraniState extends State<IsciEkrani>
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      for (int i = 0; i < _demoIsciler.length; i++)
+                                      for (
+                                        int i = 0;
+                                        i < _demoIsciler.length;
+                                        i++
+                                      )
                                         _buildIsciKarti(
                                           isci: _demoIsciler[i],
                                           isDark: isDark,
                                           isFinans: isFinans,
                                           servisi: servisi,
                                           tumIsciler: filtrelenmisIsciler,
-                                          badgeKey: i == 0 ? _demoCardBadgeKey : null,
-                                          moreKey: i == 0 ? _demoCardMoreKey : null,
+                                          badgeKey:
+                                              i == 0 ? _demoCardBadgeKey : null,
+                                          moreKey:
+                                              i == 0 ? _demoCardMoreKey : null,
                                           isDemo: true,
                                         ),
                                     ],
@@ -1218,14 +1392,29 @@ class _IsciEkraniState extends State<IsciEkrani>
                             // Veri Yok Uyarısı (Sadece demo aktif değilken ve liste boşken gösterilir)
                             if (!demoAktif && filtrelenmisIsciler.isEmpty)
                               GlassEmptyState(
-                                icon: isFinans ? Icons.badge_outlined : Icons.link_off_rounded,
-                                title: isFinans ? "Kayıtlı Çalışan Bulunmuyor" : "Bağlı Çalışan Bulunamadı",
-                                description: isFinans
-                                    ? "Ekibinizdeki ustaları ve personeli ekleyerek puantaj ve hakediş takiplerini gerçekleştirebilirsiniz."
-                                    : "Hesabınız henüz bir çalışan profili ile eşleştirilmemiş. Lütfen yöneticiniz ile iletişime geçiniz.",
-                                actionLabel: isFinans ? "Yeni Çalışan Ekle" : null,
-                                actionIcon: isFinans ? Icons.person_add_alt_1_rounded : null,
-                                onAction: isFinans ? () => _isciEkleVeyaDuzenleDialog(servisi) : null,
+                                icon:
+                                    isFinans
+                                        ? Icons.badge_outlined
+                                        : Icons.link_off_rounded,
+                                title:
+                                    isFinans
+                                        ? "Kayıtlı Çalışan Bulunmuyor"
+                                        : "Bağlı Çalışan Bulunamadı",
+                                description:
+                                    isFinans
+                                        ? "Ekibinizdeki ustaları ve personeli ekleyerek puantaj ve hakediş takiplerini gerçekleştirebilirsiniz."
+                                        : "Hesabınız henüz bir çalışan profili ile eşleştirilmemiş. Lütfen yöneticiniz ile iletişime geçiniz.",
+                                actionLabel:
+                                    isFinans ? "Yeni Çalışan Ekle" : null,
+                                actionIcon:
+                                    isFinans
+                                        ? Icons.person_add_alt_1_rounded
+                                        : null,
+                                onAction:
+                                    isFinans
+                                        ? () =>
+                                            _isciEkleVeyaDuzenleDialog(servisi)
+                                        : null,
                               ),
                           ],
                         );
@@ -1236,24 +1425,26 @@ class _IsciEkraniState extends State<IsciEkrani>
               },
             ),
           ),
-          floatingActionButton: isFinans
-              ? Padding(
-                  padding: EdgeInsets.only(
-                    bottom: Navigator.of(context).canPop()
-                        ? 24
-                        : _shellDockFabPadding,
-                  ),
-                  child: FloatingActionButton.extended(
-                    key: _fabKey,
-                    heroTag: 'isci_fab',
-                    onPressed: () => _isciEkleVeyaDuzenleDialog(servisi),
-                    icon: const Icon(Icons.person_add),
-                    label: const Text("İşçi Ekle"),
-                    backgroundColor: _themePrimary,
-                    foregroundColor: Colors.white,
-                  ),
-                )
-              : null,
+          floatingActionButton:
+              isFinans
+                  ? Padding(
+                    padding: EdgeInsets.only(
+                      bottom:
+                          Navigator.of(context).canPop()
+                              ? 24
+                              : _shellDockFabPadding,
+                    ),
+                    child: FloatingActionButton.extended(
+                      key: _fabKey,
+                      heroTag: 'isci_fab',
+                      onPressed: () => _isciEkleVeyaDuzenleDialog(servisi),
+                      icon: const Icon(Icons.person_add),
+                      label: const Text("İşçi Ekle"),
+                      backgroundColor: _themePrimary,
+                      foregroundColor: Colors.white,
+                    ),
+                  )
+                  : null,
         ),
         if (_turAktif)
           InteractiveTourOverlay(
@@ -1284,10 +1475,7 @@ class _IsciEkraniState extends State<IsciEkrani>
           colors: AppTheme.cardGradient(isDark),
         ),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: AppTheme.cardBorder(isDark),
-          width: 1,
-        ),
+        border: Border.all(color: AppTheme.cardBorder(isDark), width: 1),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.05),
@@ -1307,11 +1495,8 @@ class _IsciEkraniState extends State<IsciEkrani>
                   if (isDemo) return;
                   Navigator.push(
                     context,
-                    SayfaGecisi(
-                      sayfa: IsciDetayEkrani(
-                        isci: isci,
-                        teamId: widget.teamId,
-                      ),
+                    SayfaGecisi.olcekli(
+                      sayfa: IsciDetayEkrani(isci: isci, teamId: widget.teamId),
                     ),
                   );
                 },
@@ -1338,9 +1523,10 @@ class _IsciEkraniState extends State<IsciEkrani>
                                 color: const Color(0xFF3B82F6),
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: isDark
-                                      ? const Color(0xFF101317)
-                                      : Colors.white,
+                                  color:
+                                      isDark
+                                          ? const Color(0xFF101317)
+                                          : Colors.white,
                                   width: 1.5,
                                 ),
                               ),
@@ -1430,162 +1616,172 @@ class _IsciEkraniState extends State<IsciEkrani>
               ),
             ),
 
-                                // Sağ Aksiyonlar - Üç Nokta Menüsü (sadece yetkili kullanıcılar görür)
-                                if (isFinans)
-                                  Theme(
-                                    data: Theme.of(context).copyWith(
-                                      popupMenuTheme: PopupMenuThemeData(
-                                        color: isDark ? const Color(0xFF161B22) : Colors.white,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(16),
-                                          side: BorderSide(
-                                            color: isDark
-                                                ? Colors.white.withValues(alpha: 0.12)
-                                                : const Color(0xFFE2E8F0),
-                                            width: 1,
-                                          ),
-                                        ),
-                                        elevation: 6,
-                                      ),
-                                    ),
-                                    child: PopupMenuButton<String>(
-                                      key: moreKey,
-                                      icon: Container(
-                                        width: 34,
-                                        height: 34,
-                                        decoration: BoxDecoration(
-                                          color: isDark
-                                              ? Colors.white.withValues(alpha: 0.06)
-                                              : const Color(0xFFF1F5F9),
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: Icon(
-                                          Icons.more_vert_rounded,
-                                          size: 19,
-                                          color: isDark ? Colors.white70 : const Color(0xFF475569),
-                                        ),
-                                      ),
-                                      tooltip: 'İşlemler',
-                                      elevation: 6,
-                                      padding: EdgeInsets.zero,
-                                      splashRadius: 20,
-                                      position: PopupMenuPosition.under,
-                                      onSelected: (value) {
-                                        if (isDemo) return;
-                                        switch (value) {
-                                          case 'duzenle':
-                                            _isciEkleVeyaDuzenleDialog(
-                                              servisi,
-                                              mevcutIsci: isci,
-                                            );
-                                            break;
-                                          case 'bagla':
-                                            if (isci.linkedUserId != null) {
-                                              _baglantiKaldir(servisi, isci);
-                                            } else {
-                                              _hesapBaglaDialog(
-                                                servisi,
-                                                isci,
-                                                tumIsciler,
-                                              );
-                                            }
-                                            break;
-                                          case 'sil':
-                                            _silmeOnayi(servisi, isci.id!, isci.ad);
-                                            break;
-                                        }
-                                      },
-                                      itemBuilder: (context) => [
-                                        PopupMenuItem<String>(
-                                          value: 'duzenle',
-                                          height: 42,
-                                          child: Row(
-                                            children: [
-                                              Icon(Icons.edit_rounded, size: 18, color: _themeContrastIcon),
-                                              const SizedBox(width: 12),
-                                              Text(
-                                                'Düzenle',
-                                                style: TextStyle(
-                                                  fontSize: 14,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: isDark ? Colors.white : const Color(0xFF0F172A),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        PopupMenuItem<String>(
-                                          value: 'bagla',
-                                          height: 42,
-                                          child: Row(
-                                            children: [
-                                              Icon(
-                                                isci.linkedUserId != null
-                                                    ? Icons.link_off_rounded
-                                                    : Icons.link_rounded,
-                                                size: 18,
-                                                color: isci.linkedUserId != null
-                                                    ? const Color(0xFFEF4444)
-                                                    : const Color(0xFF3B82F6),
-                                              ),
-                                              const SizedBox(width: 12),
-                                              Text(
-                                                isci.linkedUserId != null
-                                                    ? 'Bağlantıyı Kaldır'
-                                                    : 'Hesaba Bağla',
-                                                style: TextStyle(
-                                                  fontSize: 14,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: isci.linkedUserId != null
-                                                      ? const Color(0xFFEF4444)
-                                                      : (isDark ? Colors.white : const Color(0xFF0F172A)),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        const PopupMenuDivider(height: 1),
-                                        const PopupMenuItem<String>(
-                                          value: 'sil',
-                                          height: 42,
-                                          child: Row(
-                                            children: [
-                                              Icon(Icons.delete_outline_rounded, size: 18, color: Colors.redAccent),
-                                              SizedBox(width: 12),
-                                              Text(
-                                                'İşçiyi Sil',
-                                                style: TextStyle(
-                                                  fontSize: 14,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: Colors.redAccent,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                const SizedBox(width: 4),
-
-                                // Her zaman gösterilen ok işareti
-                                Icon(
-                                  Icons.arrow_forward_ios,
-                                  size: 14,
-                                  color: Colors.grey.withValues(alpha: 0.5),
+            // Sağ Aksiyonlar - Üç Nokta Menüsü (sadece yetkili kullanıcılar görür)
+            if (isFinans)
+              Theme(
+                data: Theme.of(context).copyWith(
+                  popupMenuTheme: PopupMenuThemeData(
+                    color: isDark ? const Color(0xFF161B22) : Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(
+                        color:
+                            isDark
+                                ? Colors.white.withValues(alpha: 0.12)
+                                : const Color(0xFFE2E8F0),
+                        width: 1,
+                      ),
+                    ),
+                    elevation: 6,
+                  ),
+                ),
+                child: PopupMenuButton<String>(
+                  key: moreKey,
+                  icon: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color:
+                          isDark
+                              ? Colors.white.withValues(alpha: 0.06)
+                              : const Color(0xFFF1F5F9),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.more_vert_rounded,
+                      size: 19,
+                      color: isDark ? Colors.white70 : const Color(0xFF475569),
+                    ),
+                  ),
+                  tooltip: 'İşlemler',
+                  elevation: 6,
+                  padding: EdgeInsets.zero,
+                  splashRadius: 20,
+                  position: PopupMenuPosition.under,
+                  onSelected: (value) {
+                    if (isDemo) return;
+                    switch (value) {
+                      case 'duzenle':
+                        _isciEkleVeyaDuzenleDialog(servisi, mevcutIsci: isci);
+                        break;
+                      case 'bagla':
+                        if (isci.linkedUserId != null) {
+                          _baglantiKaldir(servisi, isci);
+                        } else {
+                          _hesapBaglaDialog(servisi, isci, tumIsciler);
+                        }
+                        break;
+                      case 'sil':
+                        _silmeOnayi(servisi, isci.id!, isci.ad);
+                        break;
+                    }
+                  },
+                  itemBuilder:
+                      (context) => [
+                        PopupMenuItem<String>(
+                          value: 'duzenle',
+                          height: 42,
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.edit_rounded,
+                                size: 18,
+                                color: _themeContrastIcon,
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                'Düzenle',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color:
+                                      isDark
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A),
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                        );
+                        ),
+                        PopupMenuItem<String>(
+                          value: 'bagla',
+                          height: 42,
+                          child: Row(
+                            children: [
+                              Icon(
+                                isci.linkedUserId != null
+                                    ? Icons.link_off_rounded
+                                    : Icons.link_rounded,
+                                size: 18,
+                                color:
+                                    isci.linkedUserId != null
+                                        ? const Color(0xFFEF4444)
+                                        : const Color(0xFF3B82F6),
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                isci.linkedUserId != null
+                                    ? 'Bağlantıyı Kaldır'
+                                    : 'Hesaba Bağla',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color:
+                                      isci.linkedUserId != null
+                                          ? const Color(0xFFEF4444)
+                                          : (isDark
+                                              ? Colors.white
+                                              : const Color(0xFF0F172A)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const PopupMenuDivider(height: 1),
+                        const PopupMenuItem<String>(
+                          value: 'sil',
+                          height: 42,
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.delete_outline_rounded,
+                                size: 18,
+                                color: Colors.redAccent,
+                              ),
+                              SizedBox(width: 12),
+                              Text(
+                                'İşçiyi Sil',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.redAccent,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                ),
+              ),
+            const SizedBox(width: 4),
+
+            // Her zaman gösterilen ok işareti
+            Icon(
+              Icons.arrow_forward_ios,
+              size: 14,
+              color: Colors.grey.withValues(alpha: 0.5),
+            ),
+          ],
+        ),
+      ),
+    );
   }
-
-
 
   String _adSoyadBasHarfleri(String adSoyad) {
     final trimli = adSoyad.trim();
     if (trimli.isEmpty) return '?';
-    final parcalar = trimli.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    final parcalar =
+        trimli.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     if (parcalar.isEmpty) return '?';
     if (parcalar.length == 1) {
       return parcalar[0][0].toUpperCase();
@@ -1613,8 +1809,8 @@ class _IsciEkraniState extends State<IsciEkrani>
           end: Alignment.bottomRight,
           colors: [
             color.withValues(alpha: isDark ? 0.28 : 0.20),
-            (isDark ? const Color(0xFF171B20) : Colors.white).withValues(alpha: 
-              isDark ? 0.85 : 0.95,
+            (isDark ? const Color(0xFF171B20) : Colors.white).withValues(
+              alpha: isDark ? 0.85 : 0.95,
             ),
           ],
         ),

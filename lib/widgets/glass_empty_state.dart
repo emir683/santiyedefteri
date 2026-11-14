@@ -1,7 +1,9 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'saha_animasyonlu_ikonlar.dart';
 
 class GlassEmptyState extends StatelessWidget {
   final IconData icon;
@@ -103,16 +105,26 @@ class GlassEmptyState extends StatelessWidget {
                           ),
                         ],
                       ),
-                      child: Icon(
-                        icon,
-                        size: 38,
-                        color: primaryTeal,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+                       child: Center(
+                         child: SahaAnimasyonluIkon(
+                           icon: icon,
+                           size: 38,
+                           color: primaryTeal,
+                         ),
+                       ),
+                     ),
+                   ),
+                 )
+                     .animate()
+                     .fadeIn(duration: 320.ms, curve: Curves.easeOutCubic)
+                     .scaleXY(
+                       begin: 0.88,
+                       end: 1.0,
+                       duration: 420.ms,
+                       curve: Curves.easeOutBack,
+                     ),
+               ],
+             ),
             const SizedBox(height: 22),
 
             // 2. Başlık
@@ -183,8 +195,8 @@ class GlassEmptyState extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (actionIcon != null) ...[
-                          Icon(
-                            actionIcon,
+                          SahaAnimasyonluIkon(
+                            icon: actionIcon!,
                             size: 18,
                             color: Colors.white,
                           ),

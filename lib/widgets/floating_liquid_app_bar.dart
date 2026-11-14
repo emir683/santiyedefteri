@@ -5,6 +5,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:provider/provider.dart';
 import '../privacy_provider.dart';
 import '../performance_provider.dart';
+import 'saha_animasyonlu_ikonlar.dart';
 
 void openAppDrawer(BuildContext context) {
   ScaffoldState? state;
@@ -86,15 +87,10 @@ class FloatingLiquidAppBar extends StatelessWidget implements PreferredSizeWidge
     double bottomHeight = 72.0,
     double extra = 2.0,
   }) {
-    final top = MediaQuery.paddingOf(context).top;
+    final view = View.of(context);
+    final statusBarHeight = view.viewPadding.top / view.devicePixelRatio;
     final barHeight = toolbarHeight + (hasBottom ? (bottomHeight + 8.0) : 0.0);
-    // If Scaffold with extendBodyBehindAppBar is used, MediaQuery.paddingOf(context).top
-    // already includes the status bar AND the AppBar height. Adding barHeight again
-    // would double the gap!
-    if (top >= barHeight) {
-      return top + extra;
-    }
-    return top + topMargin + barHeight + extra;
+    return statusBarHeight + topMargin + barHeight + bottomMargin + extra;
   }
 
   @override
@@ -347,10 +343,11 @@ class _AppBarIconButton extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
           child: Center(
-            child: Icon(
-              icon,
+            child: SahaAnimasyonluIkon(
+              icon: icon,
               color: defaultColor,
               size: size,
+              pariltiAktif: false,
             ),
           ),
         ),

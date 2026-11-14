@@ -48,6 +48,7 @@ import 'santiye_pazari_ekrani.dart';
 import 'saha_operasyon_merkezi_ekrani.dart';
 import 'santiye_ve_isci_merkezi_ekrani.dart';
 import 'finans_merkezi_ekrani.dart';
+import 'widgets/saha_animasyonlu_ikonlar.dart';
 import 'package:intl/intl.dart';
 
 class AnaMenuEkrani extends StatefulWidget {
@@ -67,8 +68,13 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
   final _raporKey = GlobalKey();
   final _menuButtonKey = GlobalKey();
   final _privacyButtonKey = GlobalKey();
+  final _notificationButtonKey = GlobalKey();
   final _hizliErisimBarKey = GlobalKey();
+  final _aiButtonKey = GlobalKey();
   final _panelVeriKey = GlobalKey();
+  final _pazarOzetKey = GlobalKey();
+  final _operasyonOzetKey = GlobalKey();
+  final _finansOzetKey = GlobalKey();
   final GlobalKey<ScaffoldState> _shellScaffoldKey = GlobalKey<ScaffoldState>();
   int _selectedIndex = 0;
   int _sahaAltSekme = 0;
@@ -395,33 +401,37 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
     await TurServisi.anaMenuTurGosterildiOlarakIsaretle();
   }
 
+  void _turOdakKaydir(GlobalKey key) {
+    final ctx = key.currentContext;
+    if (ctx == null) return;
+    Scrollable.ensureVisible(
+      ctx,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+      alignment: 0.35,
+    ).then((_) {
+      if (mounted && _turAktif) {
+        setState(() {});
+      }
+    });
+  }
+
   List<TourStep> _buildTourSteps() {
     return [
       TourStep(
         id: 'ana_menu_genel',
-        title: 'Şantiye Defterim Paneli',
+        title: 'Şantiye Defterim Merkez',
         description:
-            'Tüm şantiye projelerinizi, çalışanlarınızı, günlük puantaj ve aylık raporlarınızı tek bir ekrandan kolayca yönetin.',
+            'Şantiye projelerinizi, işçi ve taşeron ekiplerinizi, günlük puantajınızı, saha operasyonlarınızı, Şantiye Pazarı\'nı ve finansal kasanızı tek merkezden yönetin.',
         icon: Icons.space_dashboard_rounded,
         targetKey: null,
       ),
-      if (_panelVeriKey.currentContext != null)
-        TourStep(
-          id: 'panel_veri',
-          title: 'Panel Özeti & Saha Verileri',
-          description:
-              'Aktif şantiye ve personel istatistiklerini, günlük durumları ve şantiye hava durumunu buradan hızlıca takip edin.',
-          icon: Icons.dashboard_rounded,
-          targetKey: _panelVeriKey,
-          targetPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-          targetBorderRadius: 18.0,
-        ),
       if (_hizliErisimBarKey.currentContext != null)
         TourStep(
           id: 'hizli_erisim',
-          title: 'Hızlı Erişim Çubuğu',
+          title: '5\'li Hızlı Erişim Çubuğu',
           description:
-              'Şantiye, İşçi, Günlük Rapor, Ay Sonu ve Ödeme ekranlarına tek dokunuşla buradan geçiş yapın.',
+              'Alt bardan Şantiye (Şantiyeler & İşçiler), Pazar (İlan & Ekip Vitrini), Merkez (Özet Panel), Saha (Malzeme, Zimmet, İSG, CAD) ve Finans (Ay Sonu & Kasa) sekmelerine tek dokunuşla geçin.',
           icon: Icons.navigation_rounded,
           targetKey: _hizliErisimBarKey,
           targetPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
@@ -430,11 +440,82 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
       if (_raporKey.currentContext != null)
         TourStep(
           id: 'hizli_rapor',
-          title: 'Hızlı Rapor & Puantaj Girişi',
+          title: 'Günlük Puantaj & Rapor',
           description:
-              'Günün yoklamasını almak veya şantiyedeki günlük masrafları kaydetmek için doğrudan bu kısayola dokunun.',
+              'Günün yoklamasını almak, yarım/tam/mesai çarpanı girmek ve sahadaki yemek, benzin, ek giderleri kaydetmek için doğrudan bu karta dokunun.',
           icon: Icons.edit_calendar_rounded,
           targetKey: _raporKey,
+          targetPadding: const EdgeInsets.all(4),
+          targetBorderRadius: 18.0,
+          onStepEnter: () => _turOdakKaydir(_raporKey),
+        ),
+      if (_panelVeriKey.currentContext != null)
+        TourStep(
+          id: 'panel_veri',
+          title: 'Saha & İşçiler Özeti',
+          description:
+              'Aktif şantiye, işçi ve taşeron ekip sayılarınızı buradan takip edin; tek dokunuşla ilgili sekmeye geçin.',
+          icon: Icons.home_work_rounded,
+          targetKey: _panelVeriKey,
+          targetPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          targetBorderRadius: 18.0,
+          onStepEnter: () => _turOdakKaydir(_panelVeriKey),
+        ),
+      if (_pazarOzetKey.currentContext != null)
+        TourStep(
+          id: 'pazar_ozet',
+          title: 'Şantiye Pazarı & Sözleşmeler',
+          description:
+              'Müteahhit, kalfa, usta veya firma olarak iş & ekip ilanı verin, teklif alıp mesajlaşın, ekibinize veya projenize tek tıkla aktarın ve noter onayına uygun sözleşme PDF\'i oluşturun.',
+          icon: Icons.storefront_rounded,
+          targetKey: _pazarOzetKey,
+          targetPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          targetBorderRadius: 18.0,
+          onStepEnter: () => _turOdakKaydir(_pazarOzetKey),
+        ),
+      if (_operasyonOzetKey.currentContext != null)
+        TourStep(
+          id: 'saha_operasyon_ozet',
+          title: 'Saha Operasyon & Metraj',
+          description:
+              'Malzeme/İrsaliye girişleri, ekipman zimmet takibi, İSG evrak kontrolü ve DWG/CAD projeleriyle akıllı inşaat metraj hesaplamalarına buradan ulaşın.',
+          icon: Icons.precision_manufacturing_rounded,
+          targetKey: _operasyonOzetKey,
+          targetPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          targetBorderRadius: 18.0,
+          onStepEnter: () => _turOdakKaydir(_operasyonOzetKey),
+        ),
+      if (_finansOzetKey.currentContext != null)
+        TourStep(
+          id: 'finans_ozet',
+          title: 'Finans, Ay Sonu & Kasa',
+          description:
+              'Aylık tahsilat, verilen avanslar ve saha masraflarını anlık izleyin; Ay Sonu & Hakediş ile Ödemeler ekranlarına hızla geçin.',
+          icon: Icons.account_balance_wallet_rounded,
+          targetKey: _finansOzetKey,
+          targetPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          targetBorderRadius: 18.0,
+          onStepEnter: () => _turOdakKaydir(_finansOzetKey),
+        ),
+      if (_aiButtonKey.currentContext != null)
+        TourStep(
+          id: 'spd_ai_asistan',
+          title: 'ŞPD AI Akıllı Asistan',
+          description:
+              'Yazarak veya sesle "Ahmet ustaya 1.500 TL avans yaz", "Bugünkü puantajı gir" ya da "120 m² beton metrajı hesapla" deyin; AI işlemi sizin için hazırlasın.',
+          icon: Icons.auto_awesome_rounded,
+          targetKey: _aiButtonKey,
+          targetPadding: const EdgeInsets.all(6),
+          targetBorderRadius: 28.0,
+        ),
+      if (_notificationButtonKey.currentContext != null)
+        TourStep(
+          id: 'bildirim_kutusu',
+          title: 'Bildirimler & Hava Uyarıları',
+          description:
+              'Gelen iş/ekip tekliflerini, mesleki profil hatırlatmalarını ve şantiyelerinize özel yağış/don hava durumu uyarılarını buradan görün.',
+          icon: Icons.notifications_active_rounded,
+          targetKey: _notificationButtonKey,
           targetPadding: const EdgeInsets.all(4),
           targetBorderRadius: 18.0,
         ),
@@ -454,7 +535,7 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
           id: 'ana_menu_cekmecesi',
           title: 'Yan Menü & Ayarlar',
           description:
-              'Ekip yönetimi, AI asistanı, veri yedekleme, hatırlatmalar ve profil ayarlarınıza buradan ulaşın.',
+              'Ekip yönetimi, DWG/CAD açıcı, mesleki kimlik, tema renk paleti, performans modu ve veri yönetimine buradan ulaşın.',
           icon: Icons.menu_rounded,
           targetKey: _menuButtonKey,
           targetPadding: const EdgeInsets.all(4),
@@ -549,11 +630,12 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                             ? Colors.black.withValues(alpha: 0.26)
                             : Colors.white.withValues(alpha: 0.56),
                     child: InkWell(
+                      key: _notificationButtonKey,
                       onTap: () {
                         HapticFeedback.selectionClick();
                         Navigator.push(
                           context,
-                          SayfaGecisi(
+                          SayfaGecisi.ortakEksen(
                             sayfa: BildirimEkrani(teamId: widget.teamId),
                           ),
                         );
@@ -748,50 +830,64 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
   Widget _buildAiFloatingButton(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () {
-          HapticFeedback.mediumImpact();
-          Navigator.push(
-            context,
-            SayfaGecisi(
-              sayfa: AIChatScreen(
-                teamId: widget.teamId,
-                isciler: _panelIsciler ?? const [],
-                santiyeler: _panelSantiyeler ?? const [],
-              ),
-            ),
-          );
-        },
-        borderRadius: BorderRadius.circular(28),
-        child: Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: themeProvider.primaryGradient,
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: themeProvider.primaryColor.withValues(alpha: 0.45),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
-              ),
-            ],
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.3),
-              width: 1.5,
+    return AnimasyonluButon(
+      key: _aiButtonKey,
+      onPressed: () {
+        HapticFeedback.mediumImpact();
+        Navigator.push(
+          context,
+          SayfaGecisi.asagidanYukari(
+            sayfa: AIChatScreen(
+              teamId: widget.teamId,
+              isciler: _panelIsciler ?? const [],
+              santiyeler: _panelSantiyeler ?? const [],
             ),
           ),
-          child: const Icon(
-            Icons.auto_awesome_rounded,
-            color: Colors.white,
-            size: 26,
+        );
+      },
+      child: Container(
+        height: 54,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: themeProvider.primaryGradient,
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
           ),
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: [
+            BoxShadow(
+              color: themeProvider.primaryColor.withValues(alpha: 0.45),
+              blurRadius: 16,
+              spreadRadius: 0.5,
+              offset: const Offset(0, 5),
+            ),
+          ],
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.35),
+            width: 1.5,
+          ),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SahaAnimasyonluIkon(
+              icon: Icons.auto_awesome_rounded,
+              color: Colors.white,
+              size: 22,
+              pariltiAktif: true,
+            ),
+            SizedBox(width: 8),
+            Text(
+              'ŞPD AI',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.3,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -840,7 +936,10 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
     return Stack(
       children: [
         Positioned.fill(
-          child: IndexedStack(index: _selectedIndex, children: pages),
+          child: SekmeGecisAnimasyonu(
+            index: _selectedIndex,
+            children: pages,
+          ),
         ),
         if (_selectedIndex == 0) ...[
           _buildMenuButton(context),
@@ -987,9 +1086,9 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                       slivers: [
                         SliverToBoxAdapter(
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(
+                            padding: EdgeInsets.fromLTRB(
                               16,
-                              96,
+                              FloatingLiquidAppBar.topPadding(context, extra: 4),
                               16,
                               132,
                             ),
@@ -1236,7 +1335,7 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                     onTap:
                         () => Navigator.push(
                           context,
-                          SayfaGecisi(
+                          SayfaGecisi.asagidanYukari(
                             sayfa: GunlukRaporEkrani(teamId: widget.teamId),
                           ),
                         ),
@@ -1660,8 +1759,8 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                Icons.apartment_rounded,
+                              SahaAnimasyonluIkon(
+                                icon: Icons.apartment_rounded,
                                 size: 17,
                                 color: themeProvider.accentColor,
                               ),
@@ -1702,8 +1801,8 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                Icons.groups_rounded,
+                              SahaAnimasyonluIkon(
+                                icon: Icons.groups_rounded,
                                 size: 17,
                                 color: themeProvider.accentColor,
                               ),
@@ -1747,6 +1846,7 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
     final mesajSayisi = (userData?['pazarAnlasmalari'] as List? ?? const []).length;
 
     return _buildPanelGlassCard(
+      cardKey: _pazarOzetKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1840,8 +1940,8 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          Icons.storefront_rounded,
+                        SahaAnimasyonluIkon(
+                          icon: Icons.storefront_rounded,
                           size: 18,
                           color: themeProvider.accentColor,
                         ),
@@ -1879,8 +1979,8 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          Icons.person_pin_rounded,
+                        SahaAnimasyonluIkon(
+                          icon: Icons.badge_rounded,
                           size: 18,
                           color: themeProvider.accentColor,
                         ),
@@ -2033,6 +2133,7 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
     final themeProvider = Provider.of<ThemeProvider>(context);
 
     return _buildPanelGlassCard(
+      cardKey: _operasyonOzetKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2274,6 +2375,7 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                 : FormatYardimcisi.paraFormatla(panel.ayToplamMasraf));
 
     return _buildPanelGlassCard(
+      cardKey: _finansOzetKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2406,7 +2508,9 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
       onPressed:
           () => Navigator.push(
             context,
-            SayfaGecisi(sayfa: GunlukRaporEkrani(teamId: widget.teamId)),
+            SayfaGecisi.asagidanYukari(
+              sayfa: GunlukRaporEkrani(teamId: widget.teamId),
+            ),
           ),
       child: _buildPanelGlassCard(
         child: Row(
@@ -2451,12 +2555,14 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
   }
 
   Widget _buildPanelGlassCard({
+    Key? cardKey,
     required Widget child,
     EdgeInsetsGeometry padding = const EdgeInsets.all(18),
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
+      key: cardKey,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -2534,7 +2640,13 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
           color: accentColor.withValues(alpha: isDark ? 0.20 : 0.14),
         ),
       ),
-      child: Icon(icon, color: accentColor, size: compact ? 18 : 24),
+      child: Center(
+        child: SahaAnimasyonluIkon(
+          icon: icon,
+          color: accentColor,
+          size: compact ? 18 : 24,
+        ),
+      ),
     );
   }
 
@@ -2754,7 +2866,9 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                           Navigator.pop(context);
                           Navigator.push(
                             context,
-                            SayfaGecisi(sayfa: const SistemYonetimEkrani()),
+                            SayfaGecisi.ortakEksen(
+                              sayfa: const SistemYonetimEkrani(),
+                            ),
                           );
                         },
                       ),
@@ -2777,7 +2891,7 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                     Navigator.pop(context);
                     Navigator.push(
                       context,
-                      SayfaGecisi(
+                      SayfaGecisi.asagidanYukari(
                         sayfa: AIChatScreen(
                           teamId: teamId,
                           isciler: _panelIsciler ?? const [],
@@ -2796,7 +2910,9 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                     Navigator.pop(context);
                     Navigator.push(
                       context,
-                      SayfaGecisi(sayfa: const DwgGoruntuleyiciEkrani()),
+                      SayfaGecisi.asagidanYukari(
+                        sayfa: const DwgGoruntuleyiciEkrani(),
+                      ),
                     );
                   },
                 ),
@@ -2825,7 +2941,7 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                     Navigator.pop(context);
                     Navigator.push(
                       context,
-                      SayfaGecisi(sayfa: const ProfilEkrani()),
+                      SayfaGecisi.ortakEksen(sayfa: const ProfilEkrani()),
                     );
                   },
                 ),
@@ -2837,7 +2953,9 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                     Navigator.pop(context);
                     Navigator.push(
                       context,
-                      SayfaGecisi(sayfa: EkipYonetimiEkrani(teamId: teamId)),
+                      SayfaGecisi.ortakEksen(
+                        sayfa: EkipYonetimiEkrani(teamId: teamId),
+                      ),
                     );
                   },
                 ),
@@ -2849,7 +2967,9 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                     Navigator.pop(context);
                     Navigator.push(
                       context,
-                      SayfaGecisi(sayfa: IslemGecmisiEkrani(teamId: teamId)),
+                      SayfaGecisi.ortakEksen(
+                        sayfa: IslemGecmisiEkrani(teamId: teamId),
+                      ),
                     );
                   },
                 ),
@@ -2861,7 +2981,9 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                     Navigator.pop(context);
                     Navigator.push(
                       context,
-                      SayfaGecisi(sayfa: BildirimEkrani(teamId: teamId)),
+                      SayfaGecisi.ortakEksen(
+                        sayfa: BildirimEkrani(teamId: teamId),
+                      ),
                     );
                   },
                 ),
@@ -2873,7 +2995,9 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                     Navigator.pop(context);
                     Navigator.push(
                       context,
-                      SayfaGecisi(sayfa: const HatirlatmalarEkrani()),
+                      SayfaGecisi.asagidanYukari(
+                        sayfa: const HatirlatmalarEkrani(),
+                      ),
                     );
                   },
                 ),
@@ -2892,7 +3016,9 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                     Navigator.pop(context);
                     Navigator.push(
                       context,
-                      SayfaGecisi(sayfa: const KlavuzEkrani(isFromMenu: true)),
+                      SayfaGecisi.ortakEksen(
+                        sayfa: const KlavuzEkrani(isFromMenu: true),
+                      ),
                     );
                   },
                 ),
@@ -2904,7 +3030,7 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                     Navigator.pop(context);
                     Navigator.push(
                       context,
-                      SayfaGecisi(sayfa: const DestekEkrani()),
+                      SayfaGecisi.ortakEksen(sayfa: const DestekEkrani()),
                     );
                   },
                 ),
@@ -2926,7 +3052,7 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                     Navigator.pop(context);
                     Navigator.push(
                       context,
-                      SayfaGecisi(sayfa: const HakkindaEkrani()),
+                      SayfaGecisi.ortakEksen(sayfa: const HakkindaEkrani()),
                     );
                   },
                 ),
@@ -3840,9 +3966,10 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
         ),
       ),
       child: ListTile(
-        leading: Icon(
-          icon,
+        leading: SahaAnimasyonluIkon(
+          icon: icon,
           color: iconColor,
+          size: 22,
         ),
         title: Text(
           title,

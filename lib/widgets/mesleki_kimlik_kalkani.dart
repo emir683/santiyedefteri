@@ -65,11 +65,43 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
   bool _kodGonderildi = false;
   bool _yukleniyor = false;
   String _verificationId = '';
+  String _aktifKanal = 'sms'; // 'sms' | 'whatsapp'
+  int _kalanGunlukHak = TelefonDogrulamaServisi.gunlukMaksimumHak;
   String? _hataMesaji;
   String? _bilgiMesaji;
 
-  int _kalanSure = 60;
+  int _kalanSure = TelefonDogrulamaServisi.kodSuresiSaniye;
   Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _durumYukle();
+  }
+
+  Future<void> _durumYukle() async {
+    final servis = TelefonDogrulamaServisi();
+    final hak = await servis.kalanGunlukHak(widget.uid);
+    final bekleme = await servis.kalanBeklemeSuresiSaniye(widget.uid);
+    if (!mounted) return;
+    setState(() {
+      _kalanGunlukHak = hak;
+      if (bekleme > 0) {
+        _kalanSure = bekleme;
+      } else {
+        _kalanSure = 0;
+      }
+    });
+    if (bekleme > 0) {
+      _geriSayimBaslat(baslangicSaniye: bekleme);
+    }
+  }
+
+  String _sureFormatla(int toplamSaniye) {
+    final dk = (toplamSaniye ~/ 60).toString().padLeft(2, '0');
+    final sn = (toplamSaniye % 60).toString().padLeft(2, '0');
+    return '$dk:$sn';
+  }
 
   @override
   void dispose() {
@@ -81,9 +113,11 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
     super.dispose();
   }
 
-  void _geriSayimBaslat() {
+  void _geriSayimBaslat({
+    int baslangicSaniye = TelefonDogrulamaServisi.kodSuresiSaniye,
+  }) {
     _timer?.cancel();
-    setState(() => _kalanSure = 60);
+    setState(() => _kalanSure = baslangicSaniye);
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) {
         t.cancel();
@@ -153,16 +187,22 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
       telefon: rawPhone,
       uid: widget.uid,
       yenidenGonder: yenidenGonder,
-      onKodGonderildi: (vId) {
+      onKodGonderildi: (vId, kanal) async {
+        final kalanHak =
+            await TelefonDogrulamaServisi().kalanGunlukHak(widget.uid);
         if (!mounted) return;
         setState(() {
           _yukleniyor = false;
           _kodGonderildi = true;
           _verificationId = vId;
+          _aktifKanal = kanal;
+          _kalanGunlukHak = kalanHak;
           if (yenidenGonder) {
             _kodCtrl.clear();
-            _bilgiMesaji = 'Yeni doğrulama kodu telefonunuza SMS olarak gönderildi.';
           }
+          _bilgiMesaji = kanal == 'whatsapp'
+              ? 'Operatör SMS engeli algılandı; 6 haneli kodunuz otomatik olarak WhatsApp üzerinden gönderildi (Kalan günlük hak: $kalanHak/3).'
+              : '6 haneli doğrulama kodunuz SMS olarak gönderildi (Kalan günlük hak: $kalanHak/3).';
         });
         _geriSayimBaslat();
         Future.delayed(const Duration(milliseconds: 150), () {
@@ -839,7 +879,11 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        onPressed: _yukleniyor ? null : () => _kodGonder(),
+                        onPressed: (_yukleniyor ||
+                                _kalanSure > 0 ||
+                                _kalanGunlukHak <= 0)
+                            ? null
+                            : () => _kodGonder(),
                         child: _yukleniyor
                             ? const SizedBox(
                                 width: 20,
@@ -849,16 +893,25 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
                                   color: Colors.white,
                                 ),
                               )
-                            : const FittedBox(
+                            : FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
-                                    Icon(Icons.sms_rounded, size: 17),
-                                    SizedBox(width: 8),
+                                    Icon(
+                                      _kalanSure > 0
+                                          ? Icons.timer_outlined
+                                          : Icons.sms_rounded,
+                                      size: 17,
+                                    ),
+                                    const SizedBox(width: 8),
                                     Text(
-                                      'SMS ile Doğrulama Kodu Gönder',
-                                      style: TextStyle(
+                                      _kalanGunlukHak <= 0
+                                          ? 'Günlük Hak Doldu (0/3)'
+                                          : (_kalanSure > 0
+                                              ? 'Yeni Kod İçin Bekleyin (${_sureFormatla(_kalanSure)})'
+                                              : 'Doğrulama Kodu Gönder ($_kalanGunlukHak/3)'),
+                                      style: const TextStyle(
                                         fontWeight: FontWeight.w900,
                                         fontSize: 13.5,
                                       ),
@@ -910,7 +963,9 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Numarasına 6 haneli doğrulama kodu SMS ile gönderildi.',
+                                  _aktifKanal == 'whatsapp'
+                                      ? 'Numarasına 6 haneli doğrulama kodu WhatsApp ile gönderildi.'
+                                      : 'Numarasına 6 haneli doğrulama kodu SMS ile gönderildi.',
                                   style: TextStyle(
                                     fontSize: 10.5,
                                     color: textSecondary,
@@ -931,7 +986,6 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
                             onPressed: _yukleniyor
                                 ? null
                                 : () {
-                                    _timer?.cancel();
                                     setState(() {
                                       _kodGonderildi = false;
                                       _kodCtrl.clear();
@@ -1020,7 +1074,7 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
                     ),
                     const SizedBox(height: 8),
 
-                    // GERİ SAYIM VE YENİDEN GÖNDERME
+                    // GERİ SAYIM (2 DK) VE YENİDEN GÖNDERME (GÜNLÜK 3 HAK)
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -1031,24 +1085,36 @@ class _MeslekiKimlikKalkaniState extends State<MeslekiKimlikKalkani> {
                             color: textMuted,
                           ),
                           const SizedBox(width: 4),
-                          Text(
-                            'Yeni kod için kalan süre: $_kalanSure sn',
-                            style: TextStyle(
-                              color: textMuted,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
+                          Flexible(
+                            child: Text(
+                              'Yeni kod için bekleyin: ${_sureFormatla(_kalanSure)} • Hak: $_kalanGunlukHak/3',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: textMuted,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
-                        ] else
+                        ] else if (_kalanGunlukHak <= 0)
+                          Text(
+                            'Günlük toplam 3 doğrulama hakkınız doldu',
+                            style: TextStyle(
+                              color: Colors.redAccent.shade200,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          )
+                        else
                           TextButton.icon(
                             icon: const Icon(
                               Icons.refresh_rounded,
                               size: 15,
                               color: Color(0xFF10B981),
                             ),
-                            label: const Text(
-                              'SMS Kodunu Tekrar Gönder',
-                              style: TextStyle(
+                            label: Text(
+                              'Kodu Tekrar Gönder (Kalan hak: $_kalanGunlukHak/3)',
+                              style: const TextStyle(
                                 color: Color(0xFF10B981),
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w800,

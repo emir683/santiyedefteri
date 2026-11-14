@@ -8,10 +8,12 @@
  * 4. onWeeklySummary: Her Pazartesi 09:00 (Türkiye saati) ekip kurucularına haftalık özet bildirimi gönderir.
  */
 
+const crypto = require('crypto');
 const { onDocumentCreated } = require('firebase-functions/v2/firestore');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { onRequest } = require('firebase-functions/v2/https');
 const { initializeApp } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, Timestamp, FieldValue } = require('firebase-admin/firestore');
 const { getMessaging } = require('firebase-admin/messaging');
 
@@ -506,3 +508,277 @@ function buildNotificationMessage(islemTipi, detaylar, username) {
       };
   }
 }
+
+// ─── HİBRİT TELEFON DOĞRULAMA (META WHATSAPP CLOUD API OTP) ────────────────────
+const OTP_GECERLILIK_MS = 120 * 1000; // 2 dakika
+const GUNLUK_OTP_LIMIT = 3; // SMS + WhatsApp toplam günlük 3 hak
+
+function _bugunTarihAnahtariTr() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' });
+}
+
+function _temizTelefonE164(raw) {
+  let digits = String(raw || '').replace(/[^0-9]/g, '');
+  if (digits.startsWith('90') && digits.length >= 12) digits = digits.slice(2);
+  while (digits.startsWith('0') && digits.length > 10) digits = digits.slice(1);
+  if (digits.startsWith('0') && digits.length === 10) digits = digits.slice(1);
+  if (digits.length === 10 && digits.startsWith('5')) {
+    return { e164: `+90${digits}`, onHane: digits };
+  }
+  return null;
+}
+
+async function _verifyBearerUid(req) {
+  const authHeader = String(req.headers.authorization || '');
+  if (!authHeader.startsWith('Bearer ')) return null;
+  const idToken = authHeader.slice(7).trim();
+  if (!idToken) return null;
+  const decoded = await getAuth().verifyIdToken(idToken);
+  return decoded.uid;
+}
+
+async function _telefonBaskaHesaptaVarMi(e164, onHane, aktifUid) {
+  const olasi = [
+    e164,
+    onHane,
+    `0${onHane}`,
+    `+90 ${onHane.slice(0, 3)} ${onHane.slice(3, 6)} ${onHane.slice(6, 8)} ${onHane.slice(8, 10)}`,
+    `${onHane.slice(0, 3)} ${onHane.slice(3, 6)} ${onHane.slice(6, 8)} ${onHane.slice(8, 10)}`,
+  ];
+
+  const [snap1, snap2] = await Promise.all([
+    db.collection('users').where('telefon', 'in', olasi).limit(5).get(),
+    db.collection('users').where('sahaProfili.telefon', 'in', olasi).limit(5).get(),
+  ]);
+
+  for (const doc of [...snap1.docs, ...snap2.docs]) {
+    if (doc.id !== aktifUid) {
+      const data = doc.data() || {};
+      if (data.telefonDogrulandi === true || data.meslekiKimlikDogrulandi === true) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+exports.whatsappOtpGonder = onRequest(
+  {
+    region: 'europe-west1',
+    cors: true,
+  },
+  async (req, res) => {
+    try {
+      if (req.method !== 'POST') {
+        return res.status(405).json({ error: 'Sadece POST desteklenir.' });
+      }
+
+      const uid = await _verifyBearerUid(req);
+      if (!uid) {
+        return res.status(401).json({ error: 'Oturum doğrulaması başarısız.' });
+      }
+
+      const parsed = _temizTelefonE164(req.body && req.body.telefon);
+      if (!parsed) {
+        return res.status(400).json({ error: 'Geçerli bir Türkiye cep telefonu numarası girin.' });
+      }
+
+      if (await _telefonBaskaHesaptaVarMi(parsed.e164, parsed.onHane, uid)) {
+        return res.status(409).json({
+          error: 'Bu telefon numarası başka bir hesapta zaten doğrulanmıştır.',
+        });
+      }
+
+      const now = Date.now();
+      const otpRef = db.collection('otp_dogrulama_talepleri').doc(uid);
+      const otpSnap = await otpRef.get();
+      if (otpSnap.exists) {
+        const prev = otpSnap.data() || {};
+        if (prev.gecerlilikBitisMs && now < prev.gecerlilikBitisMs) {
+          const kalanSaniye = Math.ceil((prev.gecerlilikBitisMs - now) / 1000);
+          return res.status(429).json({
+            error: `Yeni kod istemeden önce ${kalanSaniye} saniye beklemelisiniz.`,
+            kalanSaniye,
+          });
+        }
+      }
+
+      const bugun = _bugunTarihAnahtariTr();
+      const limitRef = db.collection('otp_gunluk_limit').doc(uid);
+      const limitSnap = await limitRef.get();
+      const limitData = limitSnap.exists ? limitSnap.data() || {} : {};
+      const mevcutSayac = limitData.tarih === bugun ? Number(limitData.sayac || 0) : 0;
+
+      if (mevcutSayac >= GUNLUK_OTP_LIMIT) {
+        return res.status(429).json({
+          error: 'Günlük toplam 3 doğrulama kodu hakkınız dolmuştur. Lütfen yarın tekrar deneyin.',
+          kalanHak: 0,
+        });
+      }
+
+      const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+      const accessToken = process.env.WHATSAPP_ACCESS_TOKEN;
+      const templateName = process.env.WHATSAPP_TEMPLATE_NAME || 'santiye_otp_dogrulama';
+      const templateLang = process.env.WHATSAPP_TEMPLATE_LANG || 'tr';
+
+      if (!phoneNumberId || !accessToken) {
+        return res.status(503).json({
+          error: 'WhatsApp doğrulama servisi henüz yapılandırılmamış (Meta API anahtarı eksik).',
+        });
+      }
+
+      const kod = String(crypto.randomInt(100000, 1000000));
+      const kodHash = crypto.createHash('sha256').update(`${uid}:${kod}`).digest('hex');
+
+      const metaRes = await fetch(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: parsed.e164.replace('+', ''),
+          type: 'template',
+          template: {
+            name: templateName,
+            language: { code: templateLang },
+            components: [
+              {
+                type: 'body',
+                parameters: [{ type: 'text', text: kod }],
+              },
+              {
+                type: 'button',
+                sub_type: 'url',
+                index: '0',
+                parameters: [{ type: 'text', text: kod }],
+              },
+            ],
+          },
+        }),
+      });
+
+      const metaJson = await metaRes.json().catch(() => ({}));
+      if (!metaRes.ok) {
+        console.error('❌ [WhatsApp OTP] Meta API hatası:', metaJson);
+        return res.status(502).json({
+          error: 'WhatsApp üzerinden doğrulama kodu gönderilemedi. Lütfen daha sonra tekrar deneyin.',
+        });
+      }
+
+      const yeniSayac = mevcutSayac + 1;
+      await Promise.all([
+        otpRef.set({
+          telefon: parsed.e164,
+          kodHash,
+          olusturmaMs: now,
+          gecerlilikBitisMs: now + OTP_GECERLILIK_MS,
+          deneme: 0,
+          kanal: 'whatsapp',
+        }),
+        limitRef.set({
+          tarih: bugun,
+          sayac: yeniSayac,
+          sonGuncelleme: FieldValue.serverTimestamp(),
+        }),
+      ]);
+
+      return res.status(200).json({
+        ok: true,
+        kanal: 'whatsapp',
+        sureSaniye: 120,
+        kalanHak: Math.max(0, GUNLUK_OTP_LIMIT - yeniSayac),
+      });
+    } catch (err) {
+      console.error('❌ [WhatsApp OTP] Sunucu hatası:', err);
+      return res.status(500).json({ error: 'WhatsApp doğrulama servisi hatası.' });
+    }
+  }
+);
+
+exports.whatsappOtpDogrula = onRequest(
+  {
+    region: 'europe-west1',
+    cors: true,
+  },
+  async (req, res) => {
+    try {
+      if (req.method !== 'POST') {
+        return res.status(405).json({ error: 'Sadece POST desteklenir.' });
+      }
+
+      const uid = await _verifyBearerUid(req);
+      if (!uid) {
+        return res.status(401).json({ error: 'Oturum doğrulaması başarısız.' });
+      }
+
+      const parsed = _temizTelefonE164(req.body && req.body.telefon);
+      const kod = String((req.body && req.body.kod) || '').replace(/[^0-9]/g, '');
+      if (!parsed || kod.length !== 6) {
+        return res.status(400).json({ error: 'Lütfen 6 haneli doğrulama kodunu eksiksiz girin.' });
+      }
+
+      const otpRef = db.collection('otp_dogrulama_talepleri').doc(uid);
+      const otpSnap = await otpRef.get();
+      if (!otpSnap.exists) {
+        return res.status(404).json({
+          error: 'Aktif doğrulama kodu bulunamadı. Lütfen yeni kod isteyin.',
+        });
+      }
+
+      const data = otpSnap.data() || {};
+      const now = Date.now();
+      if (data.telefon !== parsed.e164) {
+        return res.status(400).json({ error: 'Telefon numarası gönderilen kodla eşleşmiyor.' });
+      }
+      if (now > Number(data.gecerlilikBitisMs || 0)) {
+        await otpRef.delete();
+        return res.status(410).json({
+          error: 'Doğrulama kodunun 2 dakikalık süresi doldu. Lütfen yeni kod isteyin.',
+        });
+      }
+      if (Number(data.deneme || 0) >= 5) {
+        await otpRef.delete();
+        return res.status(429).json({
+          error: 'Çok fazla hatalı kod denemesi yapıldı. Lütfen yeni kod isteyin.',
+        });
+      }
+
+      const beklenenHash = crypto.createHash('sha256').update(`${uid}:${kod}`).digest('hex');
+      if (beklenenHash !== data.kodHash) {
+        await otpRef.update({ deneme: FieldValue.increment(1) });
+        return res.status(400).json({
+          error: 'Girdiğiniz 6 haneli WhatsApp doğrulama kodu hatalı.',
+        });
+      }
+
+      if (await _telefonBaskaHesaptaVarMi(parsed.e164, parsed.onHane, uid)) {
+        return res.status(409).json({
+          error: 'Bu telefon numarası başka bir kullanıcı hesabında zaten doğrulanmıştır.',
+        });
+      }
+
+      await Promise.all([
+        db.collection('users').doc(uid).set(
+          {
+            telefon: parsed.e164,
+            telefonDogrulandi: true,
+            meslekiKimlikDogrulandi: true,
+            meslekiKimlikTarihi: FieldValue.serverTimestamp(),
+            pazarKullaniciSozlesmesiOnaylandi: true,
+            sozlesmeOnayTarihi: FieldValue.serverTimestamp(),
+            dogrulamaKanali: 'whatsapp',
+          },
+          { merge: true }
+        ),
+        otpRef.delete(),
+      ]);
+
+      return res.status(200).json({ ok: true });
+    } catch (err) {
+      console.error('❌ [WhatsApp OTP Doğrula] Sunucu hatası:', err);
+      return res.status(500).json({ error: 'Kod doğrulama sırasında sunucu hatası oluştu.' });
+    }
+  }
+);

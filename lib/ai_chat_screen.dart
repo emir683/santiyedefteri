@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'tema_ayarlari.dart';
+import 'format_yardimcisi.dart';
 import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
@@ -619,7 +620,11 @@ class _AIChatScreenState extends State<AIChatScreen>
     );
     String selectedIsciTuru = (card.data['isciTuru'] ?? 'Çekirdek Ekip').toString();
     final wageCtrl = TextEditingController(
-      text: (card.data['gunlukMaas'] ?? card.data['wage'] ?? 1500).toString(),
+      text: Formatlayici.inputMetni(
+        num.tryParse(
+          (card.data['gunlukMaas'] ?? card.data['wage'] ?? 1500).toString(),
+        ),
+      ),
     );
 
     // Avans için
@@ -636,7 +641,11 @@ class _AIChatScreenState extends State<AIChatScreen>
       }
     }
     final paymentAmountCtrl = TextEditingController(
-      text: (card.data['miktar'] ?? card.data['amount'] ?? 500).toString(),
+      text: Formatlayici.inputMetni(
+        num.tryParse(
+          (card.data['miktar'] ?? card.data['amount'] ?? 500).toString(),
+        ),
+      ),
     );
     final odemeYapanCtrl = TextEditingController(
       text: (card.data['odemeYapan'] ?? 'İşveren / Hakediş Tahsilatı').toString(),
@@ -670,13 +679,25 @@ class _AIChatScreenState extends State<AIChatScreen>
     }
 
     final yemekCtrl = TextEditingController(
-      text: (card.data['yemekGideri'] ?? card.data['yemek'] ?? 0).toString(),
+      text: Formatlayici.inputMetni(
+        num.tryParse(
+          (card.data['yemekGideri'] ?? card.data['yemek'] ?? 0).toString(),
+        ),
+      ),
     );
     final benzinCtrl = TextEditingController(
-      text: (card.data['benzinGideri'] ?? card.data['benzin'] ?? 0).toString(),
+      text: Formatlayici.inputMetni(
+        num.tryParse(
+          (card.data['benzinGideri'] ?? card.data['benzin'] ?? 0).toString(),
+        ),
+      ),
     );
     final ekMasrafCtrl = TextEditingController(
-      text: (card.data['ekMasraflar'] ?? card.data['ek_masraf'] ?? 0).toString(),
+      text: Formatlayici.inputMetni(
+        num.tryParse(
+          (card.data['ekMasraflar'] ?? card.data['ek_masraf'] ?? 0).toString(),
+        ),
+      ),
     );
     final aciklamaCtrl = TextEditingController(
       text: (card.data['aciklama'] ?? 'ŞPD AI ile oluşturuldu.').toString(),
@@ -1337,7 +1358,7 @@ class _AIChatScreenState extends State<AIChatScreen>
                               updatedData['ad'] = nameCtrl.text.trim();
                               updatedData['name'] = nameCtrl.text.trim();
                               updatedData['isciTuru'] = selectedIsciTuru;
-                              final w = double.tryParse(wageCtrl.text.trim()) ?? 0.0;
+                              final w = Formatlayici.parse(wageCtrl.text);
                               updatedData['gunlukMaas'] = w;
                               updatedData['wage'] = w;
                             } else if (card.type == AIActionType.addPayment) {
@@ -1352,7 +1373,7 @@ class _AIChatScreenState extends State<AIChatScreen>
                               }
                               updatedData['worker_id'] = pickedWorker?.id ?? selectedWorkerId ?? '';
                               updatedData['worker'] = pickedWorker?.ad ?? '';
-                              final amt = double.tryParse(paymentAmountCtrl.text.trim()) ?? 0.0;
+                              final amt = Formatlayici.parse(paymentAmountCtrl.text);
                               updatedData['amount'] = amt;
                               updatedData['miktar'] = amt;
                             } else if (card.type == AIActionType.addReceivedPayment) {
@@ -1369,7 +1390,7 @@ class _AIChatScreenState extends State<AIChatScreen>
                               updatedData['site'] = pickedSite?.ad ?? (updatedData['site'] ?? 'Merkez Şantiye');
                               updatedData['santiyeAdi'] = pickedSite?.ad ?? (updatedData['santiyeAdi'] ?? 'Merkez Şantiye');
                               updatedData['odemeYapan'] = odemeYapanCtrl.text.trim();
-                              final amt = double.tryParse(paymentAmountCtrl.text.trim()) ?? 0.0;
+                              final amt = Formatlayici.parse(paymentAmountCtrl.text);
                               updatedData['amount'] = amt;
                               updatedData['miktar'] = amt;
                             } else if (card.type == AIActionType.submitDailyLog) {
@@ -1386,9 +1407,9 @@ class _AIChatScreenState extends State<AIChatScreen>
                               updatedData['site'] = pickedSite?.ad ?? '';
                               updatedData['santiyeAdi'] = pickedSite?.ad ?? '';
                               updatedData['isci_durumlari'] = tempIsciDurumlari;
-                              final ym = double.tryParse(yemekCtrl.text.trim()) ?? 0.0;
-                              final bz = double.tryParse(benzinCtrl.text.trim()) ?? 0.0;
-                              final ek = double.tryParse(ekMasrafCtrl.text.trim()) ?? 0.0;
+                              final ym = Formatlayici.parse(yemekCtrl.text);
+                              final bz = Formatlayici.parse(benzinCtrl.text);
+                              final ek = Formatlayici.parse(ekMasrafCtrl.text);
                               updatedData['yemek'] = ym;
                               updatedData['yemekGideri'] = ym;
                               updatedData['benzin'] = bz;
@@ -1478,9 +1499,13 @@ class _AIChatScreenState extends State<AIChatScreen>
     required bool isDark,
     TextInputType? keyboardType,
   }) {
+    final bool isNumeric =
+        keyboardType != null &&
+        keyboardType.index == TextInputType.number.index;
     return TextFormField(
       controller: controller,
       keyboardType: keyboardType,
+      inputFormatters: isNumeric ? const [SayiFormatlayici()] : null,
       style: GoogleFonts.poppins(
         fontSize: 13.5,
         color: isDark ? Colors.white : const Color(0xFF0F172A),
