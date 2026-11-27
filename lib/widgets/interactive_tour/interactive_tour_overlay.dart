@@ -317,60 +317,79 @@ class _InteractiveTourOverlayState extends State<InteractiveTourOverlay>
 
                     const SizedBox(height: 14),
 
-                    // Alt Butonlar ve Adım Noktaları
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        // Sol Buton: Atla veya Geri
-                        if (isFirstStep)
-                          TextButton(
-                            onPressed: widget.onSkip,
-                            style: TextButton.styleFrom(
-                              foregroundColor: Colors.grey[400],
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    // İlerleme Noktaları (Dots) — adım sayısı ne olursa olsun taşmaz
+                    if (widget.steps.length > 1) ...[
+                      Center(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: List.generate(
+                              widget.steps.length,
+                              (index) {
+                                final isSelected = index == _currentStepIndex;
+                                return AnimatedContainer(
+                                  duration: const Duration(milliseconds: 200),
+                                  margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                                  height: 5,
+                                  width: isSelected ? 16 : 5,
+                                  decoration: BoxDecoration(
+                                    color: isSelected
+                                        ? const Color(0xFF14B8A6)
+                                        : Colors.white.withValues(alpha: 0.22),
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                );
+                              },
                             ),
-                            child: const Text(
-                              'Turu Atla',
-                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
-                            ),
-                          )
-                        else
-                          TextButton.icon(
-                            onPressed: _previousStep,
-                            icon: const Icon(Icons.arrow_back_rounded, size: 14),
-                            label: const Text('Geri', style: TextStyle(fontSize: 12.5)),
-                            style: TextButton.styleFrom(
-                              foregroundColor: Colors.grey[300],
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                          ),
-
-                        // Ortadaki İlerleme Noktaları (Dots)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: List.generate(
-                            widget.steps.length,
-                            (index) {
-                              final isSelected = index == _currentStepIndex;
-                              return AnimatedContainer(
-                                duration: const Duration(milliseconds: 200),
-                                margin: const EdgeInsets.symmetric(horizontal: 2.5),
-                                height: 5,
-                                width: isSelected ? 16 : 5,
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? const Color(0xFF14B8A6)
-                                      : Colors.white.withValues(alpha: 0.20),
-                                  borderRadius: BorderRadius.circular(99),
-                                ),
-                              );
-                            },
                           ),
                         ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+
+                    // Alt Butonlar (Overflow-free)
+                    Row(
+                      children: [
+                        // Sol Buton: Atla veya Geri
+                        Flexible(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: isFirstStep
+                                ? TextButton(
+                                    onPressed: widget.onSkip,
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: Colors.grey[400],
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    child: const Text(
+                                      'Turu Atla',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+                                    ),
+                                  )
+                                : TextButton.icon(
+                                    onPressed: _previousStep,
+                                    icon: const Icon(Icons.arrow_back_rounded, size: 14),
+                                    label: const Text(
+                                      'Geri',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(fontSize: 12.5),
+                                    ),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: Colors.grey[300],
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
 
                         // Sağ Buton: İleri veya Bitir
                         ElevatedButton.icon(
@@ -381,6 +400,9 @@ class _InteractiveTourOverlayState extends State<InteractiveTourOverlay>
                           ),
                           label: Text(
                             isLastStep ? 'Anladım' : 'İleri',
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                           ),
                           style: ElevatedButton.styleFrom(

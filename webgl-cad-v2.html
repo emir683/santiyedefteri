@@ -1645,8 +1645,8 @@
           const req = store.get(id);
           req.onsuccess = () => {
             const res = req.result;
-            // Eski kaymış ve çift ofsetlenmiş kayıtları (v < 12) temizle ve yok say
-            if (!res || !res.v || res.v < 12 || !res.meta || !res.meta.totalLines || res.meta.totalLines <= 0) {
+            // Eski kaymış, çift ofsetlenmiş veya altıgenli kayıtları (v < 13) temizle ve yok say
+            if (!res || !res.v || res.v < 13 || !res.meta || !res.meta.totalLines || res.meta.totalLines <= 0) {
               resolve(null);
             } else {
               resolve(res);
@@ -1676,7 +1676,7 @@
             meta,
             vertexBuffer: copyBuf,
             triBuffer: copyTriBuf,
-            v: 12, // Eski kaymış önbellekleri geçersiz kılmak için sürüm 12
+            v: 13, // Eski kaymış / altıgenli önbellekleri geçersiz kılmak için sürüm 13
             savedAt: Date.now()
           });
         } catch (e) {

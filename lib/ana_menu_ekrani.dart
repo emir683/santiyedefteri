@@ -18,6 +18,7 @@ import 'auth_servisi.dart';
 import 'firestore_servisi.dart';
 import 'sistem_yonetim_ekrani.dart';
 import 'gunluk_rapor_ekrani.dart';
+import 'gorunum_ve_performans_ekrani.dart';
 import 'hatirlatmalar_ekrani.dart';
 import 'bildirim_ekrani.dart';
 import 'islem_gecmisi_ekrani.dart';
@@ -93,6 +94,10 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
   List<GunlukSantiyeRaporu>? _panelRaporlar;
   List<AlinanOdeme> _panelOdemeler = const [];
   _AnaPanelVerisi? _lastPanelVerisi;
+  bool _kisiselSwitchSoruGosterildi = false;
+  bool _calismaAlaniDegisiyor = false;
+  String? _cachedOrtakTeamId;
+  String? _cachedOrtakEkipAdi;
   Timer? _panelRetryTimer;
   String? _panelStreamToken;
   String? _lastHomeWidgetSignature;
@@ -125,6 +130,13 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
     required bool finansalErisim,
     required bool privacyHidden,
   }) {
+    final primaryColor = AppTheme.primary(context, listen: false);
+    final secondaryColor = AppTheme.secondary(context, listen: false);
+    String toHex(Color c) =>
+        '#${c.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
+    final primaryHex = toHex(primaryColor);
+    final secondaryHex = toHex(secondaryColor);
+
     final yeniImza = [
       ekipAdi,
       panel.tarih.year,
@@ -136,6 +148,7 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
       panel.ayToplamMasraf,
       finansalErisim,
       privacyHidden,
+      primaryHex,
     ].join('|');
 
     if (_lastHomeWidgetSignature == yeniImza) return;
@@ -151,6 +164,8 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
       toplamMasraf: panel.ayToplamMasraf,
       finansalErisim: finansalErisim,
       privacyHidden: privacyHidden,
+      primaryHex: primaryHex,
+      secondaryHex: secondaryHex,
     );
   }
 
@@ -894,13 +909,20 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
   }
 
   Widget _buildPrimaryShell(bool finansalErisim, String ekipAdi) {
+    final bool kisitliIsci = Provider.of<RolProvider>(context).isKisitliIsci;
     final pages = <Widget>[
       _buildAnaPanel(ekipAdi: ekipAdi, finansalErisim: finansalErisim),
-      SantiyeVeIsciMerkeziEkrani(
-        teamId: widget.teamId,
-        baslangicAltSekme: _sahaAltSekme,
-        onAltSekmeDegisti: (i) => _sahaAltSekme = i,
-      ),
+      kisitliIsci
+          ? _buildFinansKilidi(
+            baslik: 'Şantiyeler & İşçiler',
+            aciklama:
+                'Bu ekipte "İşçi" yetkisine sahipsiniz. Tüm şantiye ve işçi listesi yönetimi yalnızca ekip yöneticilerine açıktır. Kendi kayıtlarınızı Ana Panel üzerinden görebilirsiniz.',
+          )
+          : SantiyeVeIsciMerkeziEkrani(
+            teamId: widget.teamId,
+            baslangicAltSekme: _sahaAltSekme,
+            onAltSekmeDegisti: (i) => _sahaAltSekme = i,
+          ),
       SantiyePazariEkrani(
         teamId: widget.teamId,
         baslangicSekmesi: _pazarAltSekme,
@@ -999,6 +1021,211 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
     );
   }
 
+  Widget _buildCalismaAlaniSwitch({
+    required BuildContext context,
+    required FirestoreServisi servisi,
+    required bool isPersonalAktif,
+    required String ortakEkipAdi,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = _themePrimary;
+
+    Future<void> gecisYap(bool kisiselMod) async {
+      if (_calismaAlaniDegisiyor) return;
+      if (kisiselMod == isPersonalAktif) return;
+      setState(() => _calismaAlaniDegisiyor = true);
+      try {
+        await servisi.calismaAlaniDegistir(
+          kisiselDefterModu: kisiselMod,
+          mevcutTeamId: widget.teamId,
+        );
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              content: Text('Çalışma alanı değiştirilemedi: $e'),
+              backgroundColor: Colors.redAccent,
+            ),
+          );
+        }
+      } finally {
+        if (mounted) {
+          setState(() => _calismaAlaniDegisiyor = false);
+        }
+      }
+    }
+
+    return PanelGlassWidgets.buildCard(
+      context: context,
+      padding: const EdgeInsets.all(4),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => gecisYap(true),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
+                decoration: BoxDecoration(
+                  color: isPersonalAktif ? primary : Colors.transparent,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.person_rounded,
+                      size: 16,
+                      color: isPersonalAktif
+                          ? Colors.white
+                          : (isDark ? Colors.white70 : const Color(0xFF475569)),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Kişisel',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: isPersonalAktif
+                              ? Colors.white
+                              : (isDark ? Colors.white70 : const Color(0xFF475569)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => gecisYap(false),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
+                decoration: BoxDecoration(
+                  color: !isPersonalAktif ? primary : Colors.transparent,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.groups_rounded,
+                      size: 16,
+                      color: !isPersonalAktif
+                          ? Colors.white
+                          : (isDark ? Colors.white70 : const Color(0xFF475569)),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        ortakEkipAdi,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: !isPersonalAktif
+                              ? Colors.white
+                              : (isDark ? Colors.white70 : const Color(0xFF475569)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _kisiselHesapDevamSorusuGoster({
+    required FirestoreServisi servisi,
+    required String ortakTeamId,
+    required String ortakEkipAdi,
+  }) async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = _themePrimary;
+
+    final secim = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) {
+        return AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: BorderSide(color: AppTheme.cardBorder(isDark)),
+          ),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: primary.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.swap_horiz_rounded, color: primary, size: 22),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Kişisel Hesabınız Açık Kalsın mı?',
+                  style: TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            'Artık “$ortakEkipAdi” ekibine dahilsiniz. Kendi kişisel hesabınızı da kullanmaya devam etmek ister misiniz?\n\nEvet derseniz Ana Menüde “Kişisel” ve “$ortakEkipAdi” arasında tek dokunuşla geçiş yapabileceğiniz bir anahtar görünecek. Geçiş yaptığınızda tüm sekmeler seçili hesabın verilerine göre otomatik güncellenir.',
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.42,
+              color: isDark ? Colors.white70 : const Color(0xFF334155),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx, false),
+              child: const Text('Hayır, Sadece Ekip'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogCtx, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text('Evet, İkisini de Kullan'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (secim != null) {
+      await servisi.kisiselSwitchTercihiKaydet(
+        aktif: secim,
+        mevcutOrtakTeamId: ortakTeamId,
+      );
+    }
+  }
+
   Widget _buildAnaPanel({
     required String ekipAdi,
     required bool finansalErisim,
@@ -1030,7 +1257,6 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
 
     final servisi = FirestoreServisi(kullaniciId: uid);
     final privacy = context.watch<PrivacyProvider>();
-    final themeProvider = Provider.of<ThemeProvider>(context);
     final stream = _ensurePanelStream(servisi, finansalErisim);
     return StreamBuilder<_AnaPanelVerisi>(
       stream: stream,
@@ -1038,8 +1264,8 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
       builder: (context, snapshot) {
         final panel = snapshot.data ?? _lastPanelVerisi;
         if (panel == null) {
-          return Center(
-            child: CircularProgressIndicator(color: themeProvider.primaryColor),
+          return const GlassPageSurface(
+            child: SizedBox.expand(),
           );
         }
 
@@ -1068,6 +1294,46 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                         widget.teamId.startsWith('personal_') ||
                         ekipAdi == 'Kişisel Defterim';
                     final bool isciVeyaUsta = sahaProfili.isciVeyaUstaMi;
+                    final bool kisiselSwitchAktif =
+                        userData?['kisiselSwitchAktif'] == true;
+                    final bool kisiselSwitchSorulacak =
+                        userData?['kisiselSwitchSorulacak'] == true;
+                    final String ortakTeamId =
+                        (userData?['ortakTeamId'] as String?)?.trim() ?? '';
+                    final bool rolKisitliIsci =
+                        Provider.of<RolProvider>(context).isKisitliIsci;
+
+                    if (ortakTeamId.isNotEmpty &&
+                        _cachedOrtakTeamId != ortakTeamId) {
+                      _cachedOrtakTeamId = ortakTeamId;
+                      if (!isPersonalTeam && widget.teamId == ortakTeamId) {
+                        _cachedOrtakEkipAdi = ekipAdi;
+                      } else {
+                        servisi.ekipBilgisiGetir(ortakTeamId).then((bilgi) {
+                          if (!mounted) return;
+                          final ad = (bilgi?['ad'] ?? '').toString().trim();
+                          if (ad.isNotEmpty && _cachedOrtakEkipAdi != ad) {
+                            setState(() => _cachedOrtakEkipAdi = ad);
+                          }
+                        });
+                      }
+                    }
+
+                    if (kisiselSwitchSorulacak &&
+                        !_kisiselSwitchSoruGosterildi &&
+                        ortakTeamId.isNotEmpty) {
+                      _kisiselSwitchSoruGosterildi = true;
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!mounted) return;
+                        _kisiselHesapDevamSorusuGoster(
+                          servisi: servisi,
+                          ortakTeamId: ortakTeamId,
+                          ortakEkipAdi:
+                              _cachedOrtakEkipAdi ??
+                              (isPersonalTeam ? 'Ekip' : ekipAdi),
+                        );
+                      });
+                    }
 
                     if (userData != null && !sahaProfili.tamamlandiMi) {
                       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1080,6 +1346,11 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
 
                     final String anaBaslik =
                         isciVeyaUsta ? 'Yevmiye & Mesai' : 'Şantiye Merkezi';
+                    final String switchOrtakAdi =
+                        (_cachedOrtakEkipAdi != null &&
+                                _cachedOrtakEkipAdi!.isNotEmpty)
+                            ? _cachedOrtakEkipAdi!
+                            : (isPersonalTeam ? 'Ekip' : ekipAdi);
 
                     return CustomScrollView(
                       physics: const BouncingScrollPhysics(),
@@ -1124,6 +1395,57 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                                             : const Color(0xFF102A43),
                                   ),
                                 ),
+                                if (kisiselSwitchAktif &&
+                                    ortakTeamId.isNotEmpty) ...[
+                                  const SizedBox(height: 12),
+                                  _buildCalismaAlaniSwitch(
+                                    context: context,
+                                    servisi: servisi,
+                                    isPersonalAktif: isPersonalTeam,
+                                    ortakEkipAdi: switchOrtakAdi,
+                                  ),
+                                ],
+                                if (rolKisitliIsci && !isPersonalTeam) ...[
+                                  const SizedBox(height: 10),
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 9,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF0EA5E9)
+                                          .withValues(alpha: isDark ? 0.16 : 0.10),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: const Color(0xFF0EA5E9)
+                                            .withValues(alpha: 0.35),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.verified_user_outlined,
+                                          size: 16,
+                                          color: Color(0xFF0EA5E9),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            'İşçi Yetkisi: Kendi puantaj ve ekip özetinizi görüntüleyebilirsiniz; günlük rapor kaydı ve finans yönetimi yöneticilere açıktır.',
+                                            style: TextStyle(
+                                              fontSize: 11.8,
+                                              height: 1.32,
+                                              color: isDark
+                                                  ? Colors.white.withValues(alpha: 0.88)
+                                                  : const Color(0xFF1E293B),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                                 const SizedBox(height: 16),
                                 if (isciVeyaUsta)
                                   _buildUstaYevmiyeVeMesaiKarti(
@@ -3057,149 +3379,26 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                   },
                 ),
 
-                // 4. KATEGORİ: TEMA AYARLARI
+                // 4. KATEGORİ: GÖRÜNÜM & PERFORMANS (TEK EKRANDA TOPLANDI)
                 _buildDrawerCategoryHeader(
                   context,
-                  title: 'TEMA AYARLARI',
-                  icon: Icons.palette_outlined,
+                  title: 'GÖRÜNÜM & PERFORMANS',
+                  icon: Icons.tune_rounded,
                 ),
 
-                // RENK PALETİ SEÇİCİ KARTI
-                _buildDrawerPaletteSelector(
+                _buildGlassDrawerItem(
                   context,
-                  themeProvider: themeProvider,
-                  isDarkMode: isDarkMode,
-                ),
-
-                // AYDINLIK / KARANLIK MOD ŞALTERİ
-                Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  decoration: BoxDecoration(
-                    color:
-                        isDarkMode
-                            ? Colors.white.withValues(alpha: 0.05)
-                            : const Color(0xFFF8FAFC),
-                    border: Border.all(
-                      color:
-                          isDarkMode
-                              ? Colors.white.withValues(alpha: 0.1)
-                              : const Color(0xFFE2E8F0),
-                      width: 0.8,
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: SwitchListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 2,
-                    ),
-                    title: Text(
-                      isDarkMode ? "Karanlık Mod" : "Aydınlık Mod",
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        color:
-                            isDarkMode
-                                ? Colors.white
-                                : const Color(0xFF0F172A),
+                  icon: Icons.palette_outlined,
+                  title: 'Görünüm & Performans',
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      SayfaGecisi.ortakEksen(
+                        sayfa: const GorunumVePerformansEkrani(),
                       ),
-                    ),
-                    subtitle: Text(
-                      isDarkMode
-                          ? "Derin siyah arayüz aktif"
-                          : "Açık renk arayüz aktif",
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                        color:
-                            isDarkMode
-                                ? Colors.white70
-                                : const Color(0xFF475569),
-                      ),
-                    ),
-                    value: isDarkMode,
-                    activeThumbColor: Colors.white,
-                    activeTrackColor: themeProvider.primaryColor,
-                    inactiveThumbColor:
-                        isDarkMode
-                            ? const Color(0xFF9CA3AF)
-                            : const Color(0xFF64748B),
-                    inactiveTrackColor:
-                        isDarkMode ? Colors.white12 : const Color(0xFFD7E3EC),
-                    secondary: Icon(
-                      isDarkMode ? Icons.dark_mode : Icons.light_mode,
-                      color:
-                          isDarkMode
-                              ? themeProvider.primaryColor
-                              : Colors.black87,
-                    ),
-                    onChanged: (val) => themeProvider.toggleTheme(val),
-                  ),
-                ),
-
-                // PERFORMANS MODU ŞALTERİ
-                Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  decoration: BoxDecoration(
-                    color:
-                        isDarkMode
-                            ? Colors.white.withValues(alpha: 0.05)
-                            : const Color(0xFFF8FAFC),
-                    border: Border.all(
-                      color:
-                          isDarkMode
-                              ? Colors.white.withValues(alpha: 0.1)
-                              : const Color(0xFFE2E8F0),
-                      width: 0.8,
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: SwitchListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 2,
-                    ),
-                    title: Text(
-                      "Performans Modu",
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        color:
-                            isDarkMode
-                                ? Colors.white
-                                : const Color(0xFF0F172A),
-                      ),
-                    ),
-                    subtitle: Text(
-                      perfProvider.isPerformanceMode
-                          ? (perfProvider.isAutoDetected
-                              ? "Cihaza göre otomatik aktif (${perfProvider.detectionReason})"
-                              : "Açık - Cam ve gölge efektleri kapalı")
-                          : "Kapalı - Zayıf telefonlarda açınız",
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                        color:
-                            isDarkMode
-                                ? Colors.white70
-                                : const Color(0xFF475569),
-                      ),
-                    ),
-                    value: isPerfMode,
-                    activeThumbColor: Colors.white,
-                    activeTrackColor: themeProvider.primaryColor,
-                    inactiveThumbColor:
-                        isDarkMode
-                            ? const Color(0xFF9CA3AF)
-                            : const Color(0xFF64748B),
-                    inactiveTrackColor:
-                        isDarkMode ? Colors.white12 : const Color(0xFFD7E3EC),
-                    secondary: Icon(
-                      Icons.bolt_rounded,
-                      color: themeProvider.primaryColor,
-                    ),
-                    onChanged: (val) => perfProvider.togglePerformanceMode(val),
-                  ),
+                    );
+                  },
                 ),
 
                 // 5. KATEGORİ: SİSTEM & VERİ YÖNETİMİ

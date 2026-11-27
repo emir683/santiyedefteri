@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'tema_ayarlari.dart';
+import 'widgets/glass_surface.dart';
 
 class KlavuzEkrani extends StatefulWidget {
   final bool isFromMenu;
@@ -63,9 +64,6 @@ class _KlavuzEkraniState extends State<KlavuzEkrani> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final page = _pages[_currentPage];
-    final bgTop = isDark ? const Color(0xFF0B0F14) : const Color(0xFFF4F7FB);
-    final bgBottom =
-        isDark ? const Color(0xFF101822) : const Color(0xFFEAF1F8);
     final titleColor = isDark ? Colors.white : const Color(0xFF102A43);
     final bodyColor = isDark ? Colors.white70 : const Color(0xFF4A5568);
 
@@ -76,14 +74,9 @@ class _KlavuzEkraniState extends State<KlavuzEkrani> {
         await _bitir();
       },
       child: Scaffold(
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [bgTop, bgBottom],
-          ),
-        ),
+      backgroundColor: Colors.transparent,
+      body: GlassPageSurface(
+        preferSoftLightBackground: true,
         child: SafeArea(
           child: Column(
             children: [

@@ -741,35 +741,79 @@ class SantiyePazarIlani {
     }
   }
 
-  String get ucretEtiketi {
-    final tipMetin = ucretTipiBasligi(ucretTipi);
+  /// Binlik ayırıcılı temiz fiyat vurgusu (örn: "2.800 ₺ / Gün", "420 ₺ / m²")
+  String get fiyatVurgusu {
     if (ucretTutari > 0) {
-      final tutarStr = ucretTutari.toStringAsFixed(0);
-      if (ucretTipi == 'metrekare') {
-        return '$tipMetin • $tutarStr ₺/m²';
-      } else if (ucretTipi == 'ton') {
-        return '$tipMetin • $tutarStr ₺/Ton';
-      } else if (ucretTipi == 'daire') {
-        return '$tipMetin • $tutarStr ₺/Daire';
-      } else if (ucretTipi == 'oda') {
-        return '$tipMetin • $tutarStr ₺/Oda';
-      } else if (ucretTipi == 'adet') {
-        return '$tipMetin • $tutarStr ₺/Adet';
-      } else if (ucretTipi == 'goturu') {
-        return '$tipMetin • $tutarStr ₺';
-      } else if (ucretTipi == 'gunluk') {
-        return '$tipMetin • $tutarStr ₺/Gün';
-      } else if (ucretTipi == 'aylik') {
-        return '$tipMetin • $tutarStr ₺/Ay';
-      } else if (ucretTipi == 'saatlik') {
-        return '$tipMetin • $tutarStr ₺/Saat';
+      final int tam = ucretTutari.round();
+      final str = tam.toString();
+      final buf = StringBuffer();
+      for (int i = 0; i < str.length; i++) {
+        final rev = str.length - i;
+        buf.write(str[i]);
+        if (rev > 1 && rev % 3 == 1) buf.write('.');
       }
-      return '$tipMetin • $tutarStr ₺';
+      final formatted = buf.toString();
+      switch (ucretTipi) {
+        case 'metrekare':
+          return '$formatted ₺ / m²';
+        case 'ton':
+          return '$formatted ₺ / Ton';
+        case 'daire':
+          return '$formatted ₺ / Daire';
+        case 'oda':
+          return '$formatted ₺ / Oda';
+        case 'adet':
+          return '$formatted ₺ / Adet';
+        case 'gunluk':
+          return '$formatted ₺ / Gün';
+        case 'aylik':
+          return '$formatted ₺ / Ay';
+        case 'saatlik':
+          return '$formatted ₺ / Saat';
+        default:
+          return '$formatted ₺';
+      }
     }
     if (kapasiteVeyaUcret.trim().isNotEmpty) {
-      return '$tipMetin • $kapasiteVeyaUcret';
+      return kapasiteVeyaUcret.trim();
     }
-    return tipMetin;
+    return 'Teklif Usulü';
+  }
+
+  /// Kısa hesap türü etiketi (örn: "m² Hesabı", "Günlük", "Ton Hesabı")
+  String get ucretTuruKisa {
+    switch (ucretTipi) {
+      case 'metrekare':
+        return 'm² Hesabı';
+      case 'ton':
+        return 'Ton Hesabı';
+      case 'daire':
+        return 'Daire Başı';
+      case 'oda':
+        return 'Oda Başı';
+      case 'adet':
+        return 'Adet Başı';
+      case 'goturu':
+        return 'Götürü';
+      case 'gunluk':
+        return 'Günlük';
+      case 'aylik':
+        return 'Aylık';
+      case 'saatlik':
+        return 'Saatlik';
+      default:
+        return ucretTipiBasligi(ucretTipi);
+    }
+  }
+
+  String get ucretEtiketi {
+    if (ucretTutari > 0) {
+      return '$fiyatVurgusu • $ucretTuruKisa';
+    }
+    if (kapasiteVeyaUcret.trim().isNotEmpty) {
+      return '${kapasiteVeyaUcret.trim()} • $ucretTuruKisa';
+    }
+    return ucretTuruKisa;
   }
 
   Map<String, dynamic> toMap() {

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'widgets/glass_surface.dart';
 
 class IzinKontrolEkrani extends StatefulWidget {
   final Widget child;
@@ -37,7 +38,12 @@ class _IzinKontrolEkraniState extends State<IzinKontrolEkrani> {
   @override
   Widget build(BuildContext context) {
     if (!_kontrolTamamlandi) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(
+        backgroundColor: Colors.transparent,
+        body: GlassPageSurface(
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      );
     }
     // Apple App Store kuralları gereği bildirim izni reddedilse bile uygulama kilitlenmez.
     return widget.child;

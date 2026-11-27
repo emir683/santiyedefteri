@@ -218,7 +218,10 @@ class _IsciDetayEkraniState extends State<IsciDetayEkrani> {
                       // 1. Çalışma Verilerini İşle
                       for (var rapor in raporlar) {
                         for (var calisma in rapor.calisanlar) {
-                          if (calisma.isci.ad == widget.isci.ad) {
+                          if (isciEslesiyor(
+                            raporIsciId: calisma.isci.id,
+                            raporIsciAdi: calisma.isci.ad,
+                          )) {
                             // İstatistikleri topla
                             final carpan = parseDurumCarpani(calisma.durum);
                             if (calisma.durum == "Tam Gün") {
@@ -230,13 +233,19 @@ class _IsciDetayEkraniState extends State<IsciDetayEkrani> {
                               toplamMesaiYevmiye += carpan;
                             }
 
+                            // Raporun girildiği dönemdeki kaydedilmiş günlük ücreti kullan
+                            final kayitliGunlukMaas =
+                                calisma.isci.gunlukMaas > 0
+                                    ? calisma.isci.gunlukMaas
+                                    : widget.isci.gunlukMaas;
+
                             // Listeye ekle
                             tumHareketler.add({
                               'tip': 'calisma',
                               'tarih': rapor.tarih,
                               'baslik': rapor.santiyeAdi,
                               'detay': calisma.durum,
-                              'tutar': widget.isci.gunlukMaas * carpan,
+                              'tutar': kayitliGunlukMaas * carpan,
                             });
                           }
                         }

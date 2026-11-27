@@ -24,10 +24,10 @@ class PuanlamaServisi {
   static Future<void> islemSonrasiKontrolEtVeGoster(BuildContext context) async {
     try {
       final shouldShow = await shouldShowAfterSuccessfulAction();
-      if (shouldShow && context.mounted) {
-        await markPromptShown();
-        await diyalogGoster(context);
-      }
+      if (!shouldShow || !context.mounted) return;
+      await markPromptShown();
+      if (!context.mounted) return;
+      await diyalogGoster(context);
     } catch (e) {
       debugPrint('Puanlama kontrolü hatası: $e');
     }

@@ -222,161 +222,138 @@ class _SantiyeEkraniState extends State<SantiyeEkrani>
                     : '$secilenIl (Merkez)')
                 : null;
 
+            final isDark = Theme.of(ctx).brightness == Brightness.dark;
+            final modalPrimary = AppTheme.primary(ctx, listen: false);
+            final modalContrast = AppTheme.contrastIcon(ctx, isDark: isDark);
+            final textPrimary = isDark ? Colors.white : const Color(0xFF102A43);
+            final textSecondary =
+                isDark ? Colors.white70 : const Color(0xFF475569);
+            final textMuted = isDark ? Colors.white54 : const Color(0xFF64748B);
+            final fieldFill =
+                isDark
+                    ? Colors.white.withValues(alpha: 0.06)
+                    : Colors.black.withValues(alpha: 0.04);
+
             return Stack(
               children: [
                 BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                  child: Container(color: Colors.transparent),
+                  filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                  child: Container(
+                    color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.22),
+                  ),
                 ),
                 Center(
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 24),
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: AppTheme.cardGradient(true),
-                      ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: ClipRRect(
                       borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: AppTheme.cardBorder(true)),
-                      boxShadow: [
-                        BoxShadow(color: Colors.black.withValues(alpha: 0.5), blurRadius: 24),
-                      ],
-                    ),
-                    child: Material(
-                      color: Colors.transparent,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            mevcutSantiye != null ? "Şantiyeyi Düzenle" : "Yeni Şantiye Ekle",
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                        child: Container(
+                          padding: const EdgeInsets.all(24),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors:
+                                  isDark
+                                      ? [
+                                        const Color(
+                                          0xFF131922,
+                                        ).withValues(alpha: 0.94),
+                                        const Color(
+                                          0xFF0A0E15,
+                                        ).withValues(alpha: 0.97),
+                                      ]
+                                      : [
+                                        Colors.white.withValues(alpha: 0.94),
+                                        const Color(
+                                          0xFFF0F6F9,
+                                        ).withValues(alpha: 0.97),
+                                      ],
                             ),
-                          ),
-                          const SizedBox(height: 20),
-                          TextField(
-                            controller: _controller,
-                            style: const TextStyle(color: Colors.white),
-                            decoration: InputDecoration(
-                              labelText: "Şantiye Adı",
-                              labelStyle: TextStyle(color: Colors.grey[400]),
-                              prefixIcon: Icon(Icons.location_city, color: _themeContrastIcon),
-                              filled: true,
-                              fillColor: Colors.white.withValues(alpha: 0.05),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide.none,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color:
+                                  isDark
+                                      ? Colors.white.withValues(alpha: 0.16)
+                                      : Colors.white.withValues(alpha: 0.90),
+                              width: 1.2,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: isDark ? 0.55 : 0.18,
+                                ),
+                                blurRadius: 28,
+                                offset: const Offset(0, 12),
                               ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(color: _themePrimary),
-                              ),
-                            ),
+                            ],
                           ),
-                          const SizedBox(height: 16),
-                          
-                          // İl ve İlçe Seçici Butonu
-                          const Text(
-                            "Şantiye Konumu (Hava Durumu İçin)",
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-
-                          if (!hasLocation)
-                            InkWell(
-                              borderRadius: BorderRadius.circular(16),
-                              onTap: () async {
-                                final res = await IlIlceSeciciModal.goster(
-                                  ctx,
-                                  baslangicIl: secilenIl,
-                                  baslangicIlce: secilenIlce,
-                                );
-                                if (res != null) {
-                                  setDialogState(() {
-                                    secilenIl = res.il;
-                                    secilenIlce = res.ilce;
-                                  });
-                                }
-                              },
-                              child: Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.05),
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: _themePrimary.withValues(alpha: 0.4),
-                                    style: BorderStyle.solid,
+                          child: Material(
+                            color: Colors.transparent,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  mevcutSantiye != null
+                                      ? "Şantiyeyi Düzenle"
+                                      : "Yeni Şantiye Ekle",
+                                  style: TextStyle(
+                                    color: textPrimary,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.add_location_alt_rounded, color: _themeContrastIcon, size: 22),
-                                    const SizedBox(width: 12),
-                                    const Expanded(
-                                      child: Text(
-                                        "İl ve İlçe Seçin (81 İl / Tüm İlçeler)",
-                                        style: TextStyle(color: Colors.white70, fontSize: 13.5),
+                                const SizedBox(height: 20),
+                                TextField(
+                                  controller: _controller,
+                                  style: TextStyle(color: textPrimary),
+                                  decoration: InputDecoration(
+                                    labelText: "Şantiye Adı",
+                                    labelStyle: TextStyle(color: textMuted),
+                                    prefixIcon: Icon(
+                                      Icons.location_city,
+                                      color: modalContrast,
+                                    ),
+                                    filled: true,
+                                    fillColor: fieldFill,
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                      borderSide: BorderSide.none,
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                      borderSide: BorderSide(
+                                        color: modalPrimary,
                                       ),
                                     ),
-                                    const Icon(Icons.chevron_right_rounded, color: Colors.white38),
-                                  ],
-                                ),
-                              ),
-                            )
-                          else
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                              decoration: BoxDecoration(
-                                color: _themePrimary.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: _themePrimary.withValues(alpha: 0.4),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(Icons.location_on_rounded, color: _themeContrastIcon, size: 24),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          konumMetni!,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 14.5,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        const Text(
-                                          "Hava durumu şantiye detayına otomatik yansır",
-                                          style: TextStyle(color: Colors.white60, fontSize: 11),
-                                        ),
-                                      ],
-                                    ),
                                   ),
-                                  IconButton(
-                                    tooltip: "Değiştir",
-                                    icon: Icon(Icons.edit_location_alt_rounded, color: _themeContrastIcon, size: 20),
-                                    onPressed: () async {
-                                      final res = await IlIlceSeciciModal.goster(
-                                        ctx,
-                                        baslangicIl: secilenIl,
-                                        baslangicIlce: secilenIlce,
-                                      );
+                                ),
+                                const SizedBox(height: 16),
+
+                                // İl ve İlçe Seçici Butonu
+                                Text(
+                                  "Şantiye Konumu (Hava Durumu İçin)",
+                                  style: TextStyle(
+                                    color: textSecondary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+
+                                if (!hasLocation)
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(16),
+                                    onTap: () async {
+                                      final res =
+                                          await IlIlceSeciciModal.goster(
+                                            ctx,
+                                            baslangicIl: secilenIl,
+                                            baslangicIlce: secilenIlce,
+                                          );
                                       if (res != null) {
                                         setDialogState(() {
                                           secilenIl = res.il;
@@ -384,30 +361,152 @@ class _SantiyeEkraniState extends State<SantiyeEkrani>
                                         });
                                       }
                                     },
+                                    child: Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 14,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: fieldFill,
+                                        borderRadius: BorderRadius.circular(16),
+                                        border: Border.all(
+                                          color: modalPrimary.withValues(
+                                            alpha: 0.4,
+                                          ),
+                                          style: BorderStyle.solid,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            Icons.add_location_alt_rounded,
+                                            color: modalContrast,
+                                            size: 22,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Text(
+                                              "İl ve İlçe Seçin (81 İl / Tüm İlçeler)",
+                                              style: TextStyle(
+                                                color: textSecondary,
+                                                fontSize: 13.5,
+                                              ),
+                                            ),
+                                          ),
+                                          Icon(
+                                            Icons.chevron_right_rounded,
+                                            color: textMuted,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 12,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: modalPrimary.withValues(
+                                        alpha: isDark ? 0.14 : 0.09,
+                                      ),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: modalPrimary.withValues(
+                                          alpha: 0.4,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.location_on_rounded,
+                                          color: modalContrast,
+                                          size: 24,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                konumMetni!,
+                                                style: TextStyle(
+                                                  color: textPrimary,
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 14.5,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                "Hava durumu şantiye detayına otomatik yansır",
+                                                style: TextStyle(
+                                                  color: textMuted,
+                                                  fontSize: 11,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: "Değiştir",
+                                          icon: Icon(
+                                            Icons.edit_location_alt_rounded,
+                                            color: modalContrast,
+                                            size: 20,
+                                          ),
+                                          onPressed: () async {
+                                            final res =
+                                                await IlIlceSeciciModal.goster(
+                                                  ctx,
+                                                  baslangicIl: secilenIl,
+                                                  baslangicIlce: secilenIlce,
+                                                );
+                                            if (res != null) {
+                                              setDialogState(() {
+                                                secilenIl = res.il;
+                                                secilenIlce = res.ilce;
+                                              });
+                                            }
+                                          },
+                                        ),
+                                        IconButton(
+                                          tooltip: "Kaldır",
+                                          icon: Icon(
+                                            Icons.close_rounded,
+                                            color: textMuted,
+                                            size: 18,
+                                          ),
+                                          onPressed: () {
+                                            setDialogState(() {
+                                              secilenIl = null;
+                                              secilenIlce = null;
+                                            });
+                                          },
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                  IconButton(
-                                    tooltip: "Kaldır",
-                                    icon: const Icon(Icons.close_rounded, color: Colors.white38, size: 18),
-                                    onPressed: () {
-                                      setDialogState(() {
-                                        secilenIl = null;
-                                        secilenIlce = null;
-                                      });
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ),
 
-                          const SizedBox(height: 24),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextButton(
-                                  onPressed: () => Navigator.pop(ctx),
-                                  child: const Text("İptal", style: TextStyle(color: Colors.grey)),
-                                ),
-                              ),
+                                const SizedBox(height: 24),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: TextButton(
+                                        onPressed: () => Navigator.pop(ctx),
+                                        child: Text(
+                                          "İptal",
+                                          style: TextStyle(
+                                            color: textSecondary,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: ElevatedButton(
@@ -438,7 +537,7 @@ class _SantiyeEkraniState extends State<SantiyeEkrani>
                                     }
                                   },
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor: _themePrimary,
+                                    backgroundColor: modalPrimary,
                                     padding: const EdgeInsets.symmetric(vertical: 14),
                                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                   ),
@@ -451,6 +550,9 @@ class _SantiyeEkraniState extends State<SantiyeEkrani>
                             ],
                           ),
                         ],
+                      ),
+                    ),
+                  ),
                       ),
                     ),
                   ),

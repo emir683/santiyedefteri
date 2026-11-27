@@ -11,6 +11,8 @@ import 'animasyon_yardimcisi.dart';
 import 'widgets/glass_surface.dart';
 import 'widgets/floating_liquid_app_bar.dart';
 import 'tema_ayarlari.dart';
+import 'join_team_page.dart';
+import 'widgets/qr_islemleri_widgets.dart';
 
 class EkipYonetimiEkrani extends StatefulWidget {
   final String teamId;
@@ -695,6 +697,178 @@ class _EkipYonetimiEkraniState extends State<EkipYonetimiEkrani> {
                         ],
                       ),
                     ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                // 2B. EKİP QR KODU VE QR İLE KATILIM KARTI
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: AppTheme.cardGradient(isDark),
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: AppTheme.cardBorder(isDark),
+                      width: 1.2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.05),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: _themePrimary.withValues(alpha: isDark ? 0.22 : 0.14),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Icon(
+                              Icons.qr_code_2_rounded,
+                              color: _themePrimary,
+                              size: 22,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  "QR ile Hızlı Ekip İşlemleri",
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: isDark ? Colors.white : const Color(0xFF102A43),
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  "QR kodu göstererek üye alın veya başka ekibin QR kodunu okutarak katılın.",
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: isDark ? Colors.white70 : const Color(0xFF64748B),
+                                    fontSize: 12.5,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () {
+                                final qrLink = QrBaglantiYardimcisi.ekipDavetLinkiUret(
+                                  ekipId: widget.teamId,
+                                  ekipAdi: ekipAdi,
+                                );
+                                QrKodGosterModal.goster(
+                                  context: context,
+                                  baslik: 'Ekip Katılım QR Kodu',
+                                  altBaslik: '“$ekipAdi” ekibine anında katılın',
+                                  qrVerisi: qrLink,
+                                  paylasimMetni:
+                                      '🏗️ Şantiye Puantaj Defteri\n\n“$ekipAdi” ekibine katılmak için bağlantıya dokunun:\n$qrLink',
+                                  ikon: Icons.groups_rounded,
+                                  yonergeler: [
+                                    'Katılacak kişi telefonundan Ekip Yönetimi veya Ekibe Katıl ekranında "QR Okut" butonuna dokunur.',
+                                    'Bu QR kodu okuttuğunda şifre yazmadan doğrudan “$ekipAdi” ekibine katılım onay ekranı açılır.',
+                                    'Onay verdiğinde ekibin şantiye ve puantaj alanına anında dahil olur.',
+                                  ],
+                                );
+                              },
+                              icon: Icon(Icons.qr_code_rounded, size: 18, color: _themePrimary),
+                              label: const Text(
+                                "Ekip QR Göster",
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                                side: BorderSide(color: _themePrimary.withValues(alpha: 0.45)),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: () async {
+                                final raw = await QrTarayiciEkrani.tara(
+                                  context,
+                                  baslik: 'Ekip QR Kodu Okut',
+                                  altAciklama: 'Katılmak istediğiniz ekibin QR kodunu okutun',
+                                  yonergeler: const [
+                                    'Ekip yöneticisinin telefonundaki "Ekip QR Göster" ekranındaki kodu okutun.',
+                                    'Bir kullanıcının profil QR kodunu okutursanız profil kartı açılır.',
+                                  ],
+                                );
+                                if (raw == null || !mounted || !context.mounted) return;
+                                final sonuc = QrBaglantiYardimcisi.cozumle(raw);
+                                if (sonuc.tur == QrIcerikTuru.ekipDavet) {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => JoinTeamPage(
+                                        ekipAdi: sonuc.ekipAdi ?? 'Ekip Daveti',
+                                        ekipId: sonuc.ekipId,
+                                        sifre: sonuc.sifre,
+                                      ),
+                                    ),
+                                  );
+                                } else if (sonuc.tur == QrIcerikTuru.profil) {
+                                  await KullaniciProfilOnizlemeSheet.goster(
+                                    context: context,
+                                    uid: sonuc.uid,
+                                    username: sonuc.username,
+                                  );
+                                } else {
+                                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Geçerli bir ekip veya profil QR kodu okutulmadı.'),
+                                      backgroundColor: Colors.orange,
+                                    ),
+                                  );
+                                }
+                              },
+                              icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                              label: const Text(
+                                "QR ile Katıl",
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _themePrimary,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 24),

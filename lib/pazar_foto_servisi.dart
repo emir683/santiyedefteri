@@ -200,7 +200,15 @@ class PazarGorselYardimcisi {
   }) {
     Widget imageWidget;
 
-    if (url.startsWith('data:image')) {
+    if (url.startsWith('assets/')) {
+      imageWidget = Image.asset(
+        url,
+        width: width,
+        height: height,
+        fit: fit,
+        errorBuilder: (_, __, ___) => _errorPlaceholder(width, height),
+      );
+    } else if (url.startsWith('data:image')) {
       try {
         final commaIdx = url.indexOf(',');
         final base64Str = commaIdx != -1 ? url.substring(commaIdx + 1) : url;

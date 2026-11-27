@@ -112,6 +112,7 @@ class FirestoreServisi {
   Future<String?> ekibeKatilDavetLinki(
     String ekipId, {
     String? beklenenEkipAdi,
+    bool isciOlarak = false,
   }) async {
     try {
       final teamDoc = await _db.collection('teams').doc(ekipId).get();
@@ -131,18 +132,39 @@ class FirestoreServisi {
         throw Exception("Davet bağlantısı ekip bilgisiyle eşleşmiyor.");
       }
 
+      // Kullanıcının önceden kişisel hesabı var mı kontrol et
+      final mevcutUserDoc = await _kullaniciRef.get();
+      final mevcutUserData = mevcutUserDoc.data() as Map<String, dynamic>? ?? {};
+      final String? mevcutTeamId = (mevcutUserData['teamId'] as String?)?.trim();
+      final String? mevcutKisiselId =
+          (mevcutUserData['kisiselTeamId'] as String?)?.trim();
+      final bool oncedenKisiselVar =
+          (mevcutTeamId != null && mevcutTeamId.startsWith('personal_')) ||
+          (mevcutKisiselId != null && mevcutKisiselId.isNotEmpty);
+
       // KRİTİK: Önce kullanıcıyı ekibin 'uyeler' dizisine ekle, ardından kullanıcının teamId alanını güncelle!
-      await teamDoc.reference.update({
+      final teamUpdates = <String, dynamic>{
         'uyeler': FieldValue.arrayUnion([kullaniciId]),
-      });
-      await _kullaniciRef.set({
+        if (isciOlarak) 'kisitliIsciler': FieldValue.arrayUnion([kullaniciId]),
+      };
+      await teamDoc.reference.update(teamUpdates);
+
+      final userUpdates = <String, dynamic>{
         'teamId': teamDoc.id,
         'ortakTeamId': teamDoc.id,
-      }, SetOptions(merge: true));
+      };
+      if (oncedenKisiselVar) {
+        userUpdates['kisiselTeamId'] =
+            (mevcutKisiselId != null && mevcutKisiselId.isNotEmpty)
+                ? mevcutKisiselId
+                : (mevcutTeamId ?? 'personal_$kullaniciId');
+        userUpdates['kisiselSwitchSorulacak'] = true;
+      }
+      await _kullaniciRef.set(userUpdates, SetOptions(merge: true));
       await logIslem(teamDoc.id, 'EKIBE_KATILIM', {
         'uyeUid': kullaniciId,
         'ekipAdi': ekipAdi,
-        'yontem': 'davet_linki',
+        'yontem': isciOlarak ? 'qr_isci_davet' : 'davet_linki',
       });
       return teamDoc.id;
     } catch (e) {
@@ -350,11 +372,81 @@ class FirestoreServisi {
 
   Future<void> isciGuncelle(String ekipId, Isci isci) async {
     if (isci.id == null) return;
-    await _ekipRef(
-      ekipId,
-    ).collection('workers').doc(isci.id).update(isci.toMap());
+    final workerRef = _ekipRef(ekipId).collection('workers').doc(isci.id);
 
-    // YENİ EKLENEN SATIR: Log tut
+    // Eski ismi al (ad değişmişse içinde bulunduğumuz ayın raporlarını eşleştirebilmek için)
+    String eskiAd = isci.ad.trim().toLowerCase();
+    try {
+      final eskiDoc = await workerRef.get();
+      final oncekiAd = (eskiDoc.data()?['ad'] ?? '').toString().trim();
+      if (oncekiAd.isNotEmpty) {
+        eskiAd = oncekiAd.toLowerCase();
+      }
+    } catch (_) {}
+
+    await workerRef.update(isci.toMap());
+
+    // Yeni ücret yalnızca ŞU ANKİ AYIN başından itibaren (ve ileri tarihli) raporlara uygulanır.
+    // Geçmiş aylara ait raporlardaki ücretler kesinlikle değiştirilmez.
+    try {
+      final now = DateTime.now();
+      final buAyBaslangic = DateTime(now.year, now.month, 1);
+      final reportsSnap = await _ekipRef(ekipId)
+          .collection('reports')
+          .where(
+            'tarih',
+            isGreaterThanOrEqualTo: Timestamp.fromDate(buAyBaslangic),
+          )
+          .get();
+
+      final yeniAdLower = isci.ad.trim().toLowerCase();
+      final batch = _db.batch();
+      int guncellenenRaporSayisi = 0;
+
+      for (final doc in reportsSnap.docs) {
+        final data = doc.data();
+        final calisanlarRaw = data['calisanlar'];
+        if (calisanlarRaw is! List) continue;
+
+        bool degisti = false;
+        final guncelCalisanlar = calisanlarRaw.map((item) {
+          if (item is! Map) return item;
+          final map = Map<String, dynamic>.from(item);
+          final isciRaw = map['isci'];
+          if (isciRaw is! Map) return map;
+          final isciMap = Map<String, dynamic>.from(isciRaw);
+
+          final kayitId = (isciMap['id'] ?? '').toString().trim();
+          final kayitAd = (isciMap['ad'] ?? '').toString().trim().toLowerCase();
+          final eslesiyor =
+              (isci.id != null &&
+                  isci.id!.isNotEmpty &&
+                  kayitId == isci.id) ||
+              (kayitAd.isNotEmpty &&
+                  (kayitAd == eskiAd || kayitAd == yeniAdLower));
+
+          if (eslesiyor) {
+            isciMap['gunlukMaas'] = isci.gunlukMaas;
+            isciMap['ad'] = isci.ad;
+            if (isci.id != null) isciMap['id'] = isci.id;
+            map['isci'] = isciMap;
+            degisti = true;
+          }
+          return map;
+        }).toList();
+
+        if (degisti) {
+          batch.update(doc.reference, {'calisanlar': guncelCalisanlar});
+          guncellenenRaporSayisi++;
+        }
+      }
+
+      if (guncellenenRaporSayisi > 0) {
+        await batch.commit();
+      }
+    } catch (_) {}
+
+    // Log tut
     await logIslem(ekipId, 'ISCI_GUNCELLEME', {
       'isciAdi': isci.ad,
       'yeniMaas': isci.gunlukMaas,
@@ -597,6 +689,57 @@ class FirestoreServisi {
     final yeniDoc = await reportsRef.add(rapor.toMap());
     rapor.id = yeniDoc.id;
     await logIslem(ekipId, 'GUNLUK_RAPOR_EKLEME', {
+      'santiyeAdi': rapor.santiyeAdi,
+      'tarih': rapor.tarih.toIso8601String(),
+    });
+  }
+
+  /// Günlük şantiye raporunu (ve aynı gün/şantiyeye ait olası mükerrer kayıtları) siler.
+  Future<void> raporSil(String ekipId, GunlukSantiyeRaporu rapor) async {
+    final reportsRef = _ekipRef(ekipId).collection('reports');
+    final silinecekIds = <String>{};
+
+    if (rapor.id != null && rapor.id!.trim().isNotEmpty) {
+      silinecekIds.add(rapor.id!.trim());
+    }
+
+    // Aynı gün ve şantiye adına sahip olası mükerrer dokümanları da temizle
+    try {
+      final gunBaslangici = DateTime(
+        rapor.tarih.year,
+        rapor.tarih.month,
+        rapor.tarih.day,
+      );
+      final ertesiGun = gunBaslangici.add(const Duration(days: 1));
+      final santiyeAdiKarsilastirma = rapor.santiyeAdi.trim().toLowerCase();
+
+      final snap = await reportsRef
+          .where(
+            'tarih',
+            isGreaterThanOrEqualTo: Timestamp.fromDate(gunBaslangici),
+          )
+          .where('tarih', isLessThan: Timestamp.fromDate(ertesiGun))
+          .get()
+          .timeout(const Duration(milliseconds: 2500));
+
+      for (final doc in snap.docs) {
+        final docSantiyeAdi =
+            (doc.data()['santiyeAdi'] ?? '').toString().trim().toLowerCase();
+        if (docSantiyeAdi == santiyeAdiKarsilastirma) {
+          silinecekIds.add(doc.id);
+        }
+      }
+    } catch (_) {}
+
+    if (silinecekIds.isNotEmpty) {
+      final batch = _db.batch();
+      for (final id in silinecekIds) {
+        batch.delete(reportsRef.doc(id));
+      }
+      await batch.commit();
+    }
+
+    await logIslem(ekipId, 'GUNLUK_RAPOR_SILME', {
       'santiyeAdi': rapor.santiyeAdi,
       'tarih': rapor.tarih.toIso8601String(),
     });
@@ -3023,5 +3166,194 @@ class FirestoreServisi {
     if (hasUpdates) {
       await batch.commit();
     }
+  }
+
+  /// Uygulamada kayıtlı kullanıcıları kullanıcı adına göre arar (prefix eşleşmesi).
+  Future<List<Map<String, dynamic>>> kullaniciAra(String sorgu) async {
+    final temiz = sorgu.trim().toLowerCase().replaceFirst('@', '');
+    if (temiz.length < 2) return [];
+
+    final snap = await _db
+        .collection('users')
+        .where('username_lowercase', isGreaterThanOrEqualTo: temiz)
+        .where('username_lowercase', isLessThanOrEqualTo: '$temiz\uf8ff')
+        .limit(15)
+        .get();
+
+    return snap.docs.map((d) {
+      final data = d.data();
+      return {
+        'uid': d.id,
+        'adSoyad': (data['adSoyad'] ?? data['username'] ?? 'İsimsiz').toString(),
+        'username': (data['username'] ?? '').toString(),
+        'email': (data['email'] ?? '').toString(),
+        'sahaProfili': data['sahaProfili'],
+      };
+    }).toList();
+  }
+
+  /// UID veya kullanıcı adına göre tekil kayıtlı kullanıcı getirir.
+  Future<Map<String, dynamic>?> kayitliKullaniciGetir({
+    String? uid,
+    String? username,
+  }) async {
+    if (uid != null && uid.trim().isNotEmpty) {
+      final doc = await _db.collection('users').doc(uid.trim()).get();
+      if (doc.exists) {
+        final data = doc.data() ?? {};
+        return {
+          'uid': doc.id,
+          'adSoyad': (data['adSoyad'] ?? data['username'] ?? 'İsimsiz').toString(),
+          'username': (data['username'] ?? '').toString(),
+          'email': (data['email'] ?? '').toString(),
+          'sahaProfili': data['sahaProfili'],
+        };
+      }
+    }
+    if (username != null && username.trim().isNotEmpty) {
+      final temiz = username.trim().toLowerCase().replaceFirst('@', '');
+      final q = await _db
+          .collection('users')
+          .where('username_lowercase', isEqualTo: temiz)
+          .limit(1)
+          .get();
+      if (q.docs.isNotEmpty) {
+        final d = q.docs.first;
+        final data = d.data();
+        return {
+          'uid': d.id,
+          'adSoyad': (data['adSoyad'] ?? data['username'] ?? 'İsimsiz').toString(),
+          'username': (data['username'] ?? '').toString(),
+          'email': (data['email'] ?? '').toString(),
+          'sahaProfili': data['sahaProfili'],
+        };
+      }
+    }
+    return null;
+  }
+
+  /// Ekip dokümanından temel bilgileri (ad, isPersonal) okur.
+  Future<Map<String, dynamic>?> ekipBilgisiGetir(String ekipId) async {
+    final doc = await _ekipRef(ekipId).get();
+    if (!doc.exists) return null;
+    final data = doc.data() as Map<String, dynamic>? ?? {};
+    return {
+      'id': doc.id,
+      'ad': (data['ad'] ?? 'İsimsiz Ekip').toString(),
+      'isPersonal': data['isPersonal'] == true,
+      'kurucu': (data['kurucu'] ?? '').toString(),
+    };
+  }
+
+  /// Uygulamada kayıtlı bir kullanıcıyı doğrudan işçi olarak ekler,
+  /// kısıtlı işçi yetkisiyle ekibe dahil eder ve önceden kişisel hesabı varsa
+  /// çift çalışma alanı (Switch) sorusunu tetikler.
+  Future<void> kayitliKullaniciyiIsciOlarakEkle({
+    required String ekipId,
+    required String targetUid,
+    required String adSoyad,
+    required double gunlukMaas,
+    required String isciTuru,
+  }) async {
+    final mevcutSnap = await _ekipRef(ekipId)
+        .collection('workers')
+        .where('linkedUserId', isEqualTo: targetUid)
+        .limit(1)
+        .get();
+
+    if (mevcutSnap.docs.isNotEmpty) {
+      throw Exception('Bu kullanıcı ekipte zaten bir işçi kaydına bağlı.');
+    }
+
+    // 1. Önce kullanıcıyı ekibin üyelerine ve kısıtlı işçiler listesine ekle
+    final teamDoc = await _ekipRef(ekipId).get();
+    final teamData = teamDoc.data() as Map<String, dynamic>? ?? {};
+    final String kurucuUid = (teamData['kurucu'] ?? '').toString();
+    final List<String> yoneticiler = List<String>.from(
+      teamData['yoneticiler'] ?? const <String>[],
+    );
+    final bool zatenYoneticiVeyaKurucu =
+        targetUid == kurucuUid || yoneticiler.contains(targetUid);
+
+    await _ekipRef(ekipId).update({
+      'uyeler': FieldValue.arrayUnion([targetUid]),
+      if (!zatenYoneticiVeyaKurucu)
+        'kisitliIsciler': FieldValue.arrayUnion([targetUid]),
+    });
+
+    // 2. İşçiyi workers alt koleksiyonuna linkedUserId ile kaydet
+    final yeniIsci = Isci(
+      ad: adSoyad.trim(),
+      gunlukMaas: gunlukMaas,
+      isciTuru: isciTuru,
+      linkedUserId: targetUid,
+    );
+    await isciEkle(ekipId, yeniIsci);
+
+    // 3. Eklenen işçinin users/{targetUid} belgesini güncelle (ekibi görebilsin, kişisel hesabı korunsun)
+    try {
+      final targetUserRef = _db.collection('users').doc(targetUid);
+      final targetUserDoc = await targetUserRef.get();
+      final targetData = targetUserDoc.data() ?? {};
+      final String? mevcutTeamId = (targetData['teamId'] as String?)?.trim();
+      final String? mevcutKisiselId =
+          (targetData['kisiselTeamId'] as String?)?.trim();
+      final bool oncedenKisiselVar =
+          (mevcutTeamId != null && mevcutTeamId.startsWith('personal_')) ||
+          (mevcutKisiselId != null && mevcutKisiselId.isNotEmpty);
+
+      final updates = <String, dynamic>{
+        'teamId': ekipId,
+        'ortakTeamId': ekipId,
+      };
+      if (oncedenKisiselVar) {
+        updates['kisiselTeamId'] =
+            (mevcutKisiselId != null && mevcutKisiselId.isNotEmpty)
+                ? mevcutKisiselId
+                : (mevcutTeamId ?? 'personal_$targetUid');
+        updates['kisiselSwitchSorulacak'] = true;
+      }
+      await targetUserRef.set(updates, SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('Kayıtlı işçi kullanıcı belgesi güncellenemedi: $e');
+    }
+  }
+
+  /// Kişisel hesap <-> Ortak ekip geçiş anahtarı (Switch) tercihini kaydeder.
+  /// Aktif çalışma alanını bozmadan kişisel ekip dokümanını garanti eder.
+  Future<void> kisiselSwitchTercihiKaydet({
+    required bool aktif,
+    String? mevcutOrtakTeamId,
+  }) async {
+    final personalTeamId = 'personal_$kullaniciId';
+    if (aktif) {
+      final pRef = _db.collection('teams').doc(personalTeamId);
+      final pDoc = await pRef.get();
+      if (!pDoc.exists) {
+        await pRef.set({
+          'ad': 'Kişisel Defterim',
+          'sifre': '',
+          'kurucu': kullaniciId,
+          'uyeler': [kullaniciId],
+          'yoneticiler': [],
+          'santiyeListesi': [],
+          'isPersonal': true,
+        });
+      }
+    }
+
+    final updates = <String, dynamic>{
+      'kisiselSwitchAktif': aktif,
+      'kisiselSwitchSorulacak': false,
+      if (aktif) 'kisiselTeamId': personalTeamId,
+    };
+
+    if (mevcutOrtakTeamId != null &&
+        mevcutOrtakTeamId.isNotEmpty &&
+        !mevcutOrtakTeamId.startsWith('personal_')) {
+      updates['ortakTeamId'] = mevcutOrtakTeamId;
+    }
+
+    await _kullaniciRef.set(updates, SetOptions(merge: true));
   }
 }

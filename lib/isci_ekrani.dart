@@ -20,6 +20,7 @@ import 'tema_ayarlari.dart';
 import 'format_yardimcisi.dart';
 import 'models/kullanici_saha_profili.dart';
 import 'santiye_ve_isci_merkezi_ekrani.dart';
+import 'widgets/qr_islemleri_widgets.dart';
 
 const double _shellDockBodyPadding = 132;
 const double _shellDockFabPadding = 96;
@@ -236,143 +237,766 @@ class _IsciEkraniState extends State<IsciEkrani>
     }
 
     String seciliTur = mevcutIsci?.isciTuru ?? "Çekirdek Ekip";
+    int eklemeModu = 0; // 0: Normal İşçi, 1: Uygulamada Kayıtlı İşçi
+    int kayitliYontem = 0; // 0: Kullanıcı Adı, 1: QR Okut, 2: Bağlantı Paylaş
+    final aramaCtrl = TextEditingController();
+    List<Map<String, dynamic>> aramaSonuclari = [];
+    bool araniyor = false;
+    bool kaydediliyor = false;
+    String? hataMesaji;
+    Map<String, dynamic>? seciliKayitliKullanici;
 
-    showGeneralDialog(
+    showModalBottomSheet(
       context: context,
-      barrierDismissible: true,
-      barrierLabel: "Kapat",
-      barrierColor: Colors.black.withValues(alpha: 0.65),
-      transitionDuration: const Duration(milliseconds: 240),
-      transitionBuilder: AnimasyonluDialog.gecisYapici,
-      pageBuilder: (ctx, anim1, anim2) {
-        return StatefulBuilder(
-          builder: (context, setStateDialog) {
-            return Stack(
-              children: [
-                // BLUR EFEKTİ
-                BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                  child: Container(color: Colors.transparent),
-                ),
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        final modalPrimary = AppTheme.primary(ctx, listen: false);
+        final textPrimary = isDark ? Colors.white : const Color(0xFF102A43);
+        final textSecondary = isDark ? Colors.white70 : const Color(0xFF64748B);
+        final inputFill = isDark
+            ? Colors.white.withValues(alpha: 0.06)
+            : Colors.black.withValues(alpha: 0.04);
 
-                // PENCERE
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 24),
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: AppTheme.cardGradient(true),
-                      ),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: AppTheme.cardBorder(true)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.5),
-                          blurRadius: 24,
+        return StatefulBuilder(
+          builder: (modalCtx, setStateDialog) {
+            Future<void> kullaniciAraTetikle(String sorgu) async {
+              final temiz = sorgu.trim();
+              if (temiz.length < 2) {
+                setStateDialog(() {
+                  aramaSonuclari = [];
+                  araniyor = false;
+                  hataMesaji = null;
+                });
+                return;
+              }
+              setStateDialog(() {
+                araniyor = true;
+                hataMesaji = null;
+              });
+              try {
+                final sonuclar = await servisi.kullaniciAra(temiz);
+                if (modalCtx.mounted) {
+                  setStateDialog(() {
+                    aramaSonuclari = sonuclar;
+                    araniyor = false;
+                  });
+                }
+              } catch (e) {
+                if (modalCtx.mounted) {
+                  setStateDialog(() {
+                    araniyor = false;
+                    hataMesaji = 'Arama yapılamadı: $e';
+                  });
+                }
+              }
+            }
+
+            Future<void> qrIleKayitliIsciTara() async {
+              final raw = await QrTarayiciEkrani.tara(
+                modalCtx,
+                baslik: 'İşçi Profil QR Okut',
+                altAciklama: 'Eklemek istediğiniz işçinin Profil QR kodunu okutun',
+                yonergeler: const [
+                  'İşçi kendi telefonunda Profil > Profil QR Kodum bölümünü açar.',
+                  'QR kodu okuttuğunuzda kişinin hesabı otomatik seçilir.',
+                  'Günlük yevmiyesini girip tek dokunuşla kaydedebilirsiniz.',
+                ],
+              );
+              if (raw == null || !modalCtx.mounted) return;
+              final sonuc = QrBaglantiYardimcisi.cozumle(raw);
+              if (sonuc.tur != QrIcerikTuru.profil) {
+                setStateDialog(() {
+                  hataMesaji = 'Geçerli bir kullanıcı profil QR kodu okutulmadı.';
+                });
+                return;
+              }
+              setStateDialog(() {
+                araniyor = true;
+                hataMesaji = null;
+              });
+              final bulunan = await servisi.kayitliKullaniciGetir(
+                uid: sonuc.uid,
+                username: sonuc.username,
+              );
+              if (!modalCtx.mounted) return;
+              if (bulunan == null) {
+                setStateDialog(() {
+                  araniyor = false;
+                  hataMesaji = 'Bu QR koda ait kayıtlı kullanıcı bulunamadı.';
+                });
+                return;
+              }
+              setStateDialog(() {
+                araniyor = false;
+                seciliKayitliKullanici = bulunan;
+                _adController.text = (bulunan['adSoyad'] ?? '').toString();
+                kayitliYontem = 1;
+                hataMesaji = null;
+              });
+            }
+
+            Future<void> baglantiIleIsciDavetEt({bool qrGoster = false}) async {
+              final ekipBilgi = await servisi.ekipBilgisiGetir(widget.teamId);
+              if (!modalCtx.mounted) return;
+              final ekipAdi = (ekipBilgi?['ad'] ?? 'Şantiye Ekibi').toString();
+              final link = QrBaglantiYardimcisi.ekipDavetLinkiUret(
+                ekipId: widget.teamId,
+                ekipAdi: ekipAdi,
+                isciDaveti: true,
+              );
+              final mesaj =
+                  '🏗️ Şantiye Puantaj Defteri – İşçi Daveti\n\n“$ekipAdi” ekibine işçi olarak katılmak ve yevmiyelerinizi canlı takip etmek için bağlantıya dokunun:\n$link';
+              if (qrGoster) {
+                await QrKodGosterModal.goster(
+                  context: modalCtx,
+                  baslik: 'İşçi Davet QR Kodu',
+                  altBaslik: '“$ekipAdi” ekibine işçi davet edin',
+                  qrVerisi: link,
+                  paylasimMetni: mesaj,
+                  ikon: Icons.person_add_alt_1_rounded,
+                  yonergeler: const [
+                    'İşçi bu QR kodu okutarak veya bağlantıya dokunarak ekibe katılır.',
+                    'Katıldıktan sonra İşçiler ekranından hesabını doğrudan eşleştirebilirsiniz.',
+                    'İsterseniz işçinin Profil QR kodunu okutarak anında da ekleyebilirsiniz.',
+                  ],
+                );
+              } else {
+                await Share.share(mesaj, subject: '“$ekipAdi” İşçi Daveti');
+              }
+            }
+
+            return AnimatedPadding(
+              duration: const Duration(milliseconds: 160),
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(modalCtx).bottom,
+              ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 24, 12, 12),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(28),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors:
+                                isDark
+                                    ? [
+                                      const Color(0xFF131922).withValues(alpha: 0.93),
+                                      const Color(0xFF0A0E15).withValues(alpha: 0.96),
+                                    ]
+                                    : [
+                                      Colors.white.withValues(alpha: 0.93),
+                                      const Color(0xFFF0F6F9).withValues(alpha: 0.96),
+                                    ],
+                          ),
+                          borderRadius: BorderRadius.circular(28),
+                          border: Border.all(
+                            color:
+                                isDark
+                                    ? Colors.white.withValues(alpha: 0.16)
+                                    : Colors.white.withValues(alpha: 0.90),
+                            width: 1.2,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.18),
+                              blurRadius: 28,
+                              offset: const Offset(0, 10),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                    child: Material(
-                      color: Colors.transparent,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            mevcutIsci != null
-                                ? 'İşçiyi Düzenle'
-                                : 'Yeni İşçi Ekle',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
+                        child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 42,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: isDark ? Colors.white24 : Colors.black26,
+                              borderRadius: BorderRadius.circular(99),
                             ),
                           ),
-                          const SizedBox(height: 24),
-
-                          // TÜR SEÇİMİ
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              ChoiceChip(
-                                label: const Text("Çekirdek Ekip"),
-                                selected: seciliTur == "Çekirdek Ekip",
-                                onSelected: (val) {
-                                  if (val)
-                                    setStateDialog(
-                                      () => seciliTur = "Çekirdek Ekip",
-                                    );
-                                },
-                                selectedColor: _themePrimary.withValues(
-                                  alpha: 0.3,
-                                ),
-                                labelStyle: TextStyle(
-                                  color:
-                                      seciliTur == "Çekirdek Ekip"
-                                          ? Colors.white
-                                          : Colors.grey,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                backgroundColor: Colors.white.withValues(
-                                  alpha: 0.05,
-                                ),
-                                side: BorderSide.none,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                mevcutIsci != null
+                                    ? 'İşçiyi Düzenle'
+                                    : 'Yeni İşçi Ekle',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: textPrimary,
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
-                              const SizedBox(width: 12),
-                              ChoiceChip(
-                                label: const Text("Misafir"),
-                                selected: seciliTur == "Misafir",
-                                onSelected: (val) {
-                                  if (val)
-                                    setStateDialog(() => seciliTur = "Misafir");
-                                },
-                                selectedColor: _themePrimary.withValues(
-                                  alpha: 0.3,
+                            ),
+                            IconButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              icon: Icon(Icons.close_rounded, color: textSecondary),
+                            ),
+                          ],
+                        ),
+
+                        // YENİ İŞÇİ MOD SEÇİCİ (NORMAL vs UYGULAMADA KAYITLI)
+                        if (mevcutIsci == null) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: inputFill,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: AppTheme.cardBorder(isDark)),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(11),
+                                    onTap: () => setStateDialog(() {
+                                      eklemeModu = 0;
+                                      hataMesaji = null;
+                                    }),
+                                    child: AnimatedContainer(
+                                      duration: const Duration(milliseconds: 180),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 10,
+                                        horizontal: 8,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: eklemeModu == 0
+                                            ? modalPrimary
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(11),
+                                      ),
+                                      child: Row(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.person_add_rounded,
+                                            size: 16,
+                                            color: eklemeModu == 0
+                                                ? Colors.white
+                                                : textSecondary,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                            child: Text(
+                                              'Normal İşçi',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: eklemeModu == 0
+                                                    ? Colors.white
+                                                    : textSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                                labelStyle: TextStyle(
-                                  color:
-                                      seciliTur == "Misafir"
-                                          ? Colors.white
-                                          : Colors.grey,
-                                  fontWeight: FontWeight.bold,
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(11),
+                                    onTap: () => setStateDialog(() {
+                                      eklemeModu = 1;
+                                      hataMesaji = null;
+                                    }),
+                                    child: AnimatedContainer(
+                                      duration: const Duration(milliseconds: 180),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 10,
+                                        horizontal: 8,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: eklemeModu == 1
+                                            ? modalPrimary
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(11),
+                                      ),
+                                      child: Row(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.verified_user_rounded,
+                                            size: 16,
+                                            color: eklemeModu == 1
+                                                ? Colors.white
+                                                : textSecondary,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                            child: Text(
+                                              'Kayıtlı İşçi',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: eklemeModu == 1
+                                                    ? Colors.white
+                                                    : textSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                                backgroundColor: Colors.white.withValues(
-                                  alpha: 0.05,
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 14),
+
+                        // KAYITLI İŞÇİ EKLEME BÖLÜMÜ
+                        if (mevcutIsci == null && eklemeModu == 1) ...[
+                          // 3 YÖNTEM SEÇİCİ: KULLANICI ADI / QR OKUT / BAĞLANTI PAYLAŞ
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _kayitliYontemButon(
+                                  isDark: isDark,
+                                  secili: kayitliYontem == 0,
+                                  ikon: Icons.alternate_email_rounded,
+                                  etiket: 'Kullanıcı Adı',
+                                  onTap: () => setStateDialog(() {
+                                    kayitliYontem = 0;
+                                    hataMesaji = null;
+                                  }),
                                 ),
-                                side: BorderSide.none,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: _kayitliYontemButon(
+                                  isDark: isDark,
+                                  secili: kayitliYontem == 1,
+                                  ikon: Icons.qr_code_scanner_rounded,
+                                  etiket: 'QR Okut',
+                                  onTap: () {
+                                    setStateDialog(() {
+                                      kayitliYontem = 1;
+                                      hataMesaji = null;
+                                    });
+                                    qrIleKayitliIsciTara();
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: _kayitliYontemButon(
+                                  isDark: isDark,
+                                  secili: kayitliYontem == 2,
+                                  ikon: Icons.link_rounded,
+                                  etiket: 'Bağlantı',
+                                  onTap: () => setStateDialog(() {
+                                    kayitliYontem = 2;
+                                    hataMesaji = null;
+                                  }),
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 12),
+
+                          // YÖNERGE KUTUSU
+                          Container(
+                            padding: const EdgeInsets.all(11),
+                            decoration: BoxDecoration(
+                              color: modalPrimary.withValues(alpha: isDark ? 0.12 : 0.08),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: modalPrimary.withValues(alpha: 0.25),
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(Icons.info_outline_rounded, size: 16, color: modalPrimary),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    kayitliYontem == 0
+                                        ? 'İşçinin uygulamadaki @kullanıcı adını yazıp seçin. Puantajları kendi hesabıyla otomatik eşleşir.'
+                                        : kayitliYontem == 1
+                                            ? 'İşçi Profil > Profil QR Kodum ekranını açar; siz QR Okut ile taradığınızda hesabı doğrudan seçilir.'
+                                            : 'Davet bağlantısını veya QR kodunu paylaşın; işçi bağlantıya dokunup ekibe kolayca dahil olsun.',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      height: 1.35,
+                                      color: textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+
+                          if (kayitliYontem == 0) ...[
+                            TextField(
+                              controller: aramaCtrl,
+                              onChanged: kullaniciAraTetikle,
+                              style: TextStyle(color: textPrimary),
+                              decoration: InputDecoration(
+                                hintText: 'Kullanıcı adı ara (örn: ahmet_usta)',
+                                hintStyle: TextStyle(color: textSecondary),
+                                prefixIcon: Icon(Icons.search_rounded, color: textSecondary),
+                                suffixIcon: araniyor
+                                    ? const Padding(
+                                        padding: EdgeInsets.all(12),
+                                        child: SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(strokeWidth: 2),
+                                        ),
+                                      )
+                                    : null,
+                                filled: true,
+                                fillColor: inputFill,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide.none,
+                                ),
+                              ),
+                            ),
+                            if (aramaSonuclari.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxHeight: 160),
+                                child: ListView.separated(
+                                  shrinkWrap: true,
+                                  itemCount: aramaSonuclari.length,
+                                  separatorBuilder: (_, __) => const SizedBox(height: 6),
+                                  itemBuilder: (_, idx) {
+                                    final u = aramaSonuclari[idx];
+                                    final secildi = seciliKayitliKullanici?['uid'] == u['uid'];
+                                    final ad = (u['adSoyad'] ?? '').toString();
+                                    final uname = (u['username'] ?? '').toString();
+                                    return InkWell(
+                                      borderRadius: BorderRadius.circular(12),
+                                      onTap: () {
+                                        setStateDialog(() {
+                                          seciliKayitliKullanici = u;
+                                          _adController.text = ad;
+                                          aramaSonuclari = [];
+                                          hataMesaji = null;
+                                        });
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 9,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: secildi
+                                              ? modalPrimary.withValues(alpha: 0.16)
+                                              : inputFill,
+                                          borderRadius: BorderRadius.circular(12),
+                                          border: Border.all(
+                                            color: secildi
+                                                ? modalPrimary
+                                                : AppTheme.cardBorder(isDark),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            CircleAvatar(
+                                              radius: 16,
+                                              backgroundColor: modalPrimary,
+                                              child: Text(
+                                                ad.isNotEmpty ? ad[0].toUpperCase() : '?',
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    ad,
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      color: textPrimary,
+                                                      fontWeight: FontWeight.w700,
+                                                      fontSize: 13.5,
+                                                    ),
+                                                  ),
+                                                  if (uname.isNotEmpty)
+                                                    Text(
+                                                      '@$uname',
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        color: modalPrimary,
+                                                        fontSize: 12,
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            ),
+                                            Icon(
+                                              Icons.add_circle_outline_rounded,
+                                              color: modalPrimary,
+                                              size: 20,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ] else if (kayitliYontem == 1) ...[
+                            OutlinedButton.icon(
+                              onPressed: qrIleKayitliIsciTara,
+                              icon: Icon(Icons.qr_code_scanner_rounded, color: modalPrimary),
+                              label: Text(
+                                seciliKayitliKullanici == null
+                                    ? 'Kamerayı Aç ve İşçi QR Okut'
+                                    : 'Başka Bir QR Okut',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 13),
+                                side: BorderSide(color: modalPrimary.withValues(alpha: 0.5)),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ] else if (kayitliYontem == 2) ...[
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () => baglantiIleIsciDavetEt(qrGoster: true),
+                                    icon: Icon(Icons.qr_code_2_rounded, size: 18, color: modalPrimary),
+                                    label: const Text(
+                                      'Davet QR Göster',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                                      side: BorderSide(color: modalPrimary.withValues(alpha: 0.45)),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: ElevatedButton.icon(
+                                    onPressed: () => baglantiIleIsciDavetEt(qrGoster: false),
+                                    icon: const Icon(Icons.share_rounded, size: 18),
+                                    label: const Text(
+                                      'Bağlantı Paylaş',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: modalPrimary,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+
+                          // SEÇİLİ KAYITLI KULLANICI KARTI
+                          if (seciliKayitliKullanici != null) ...[
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: modalPrimary.withValues(alpha: isDark ? 0.16 : 0.10),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: modalPrimary.withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 18,
+                                    backgroundColor: modalPrimary,
+                                    child: const Icon(
+                                      Icons.verified_user_rounded,
+                                      color: Colors.white,
+                                      size: 18,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          (seciliKayitliKullanici!['adSoyad'] ?? '').toString(),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: textPrimary,
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                        if ((seciliKayitliKullanici!['username'] ?? '')
+                                            .toString()
+                                            .isNotEmpty)
+                                          Text(
+                                            '@${seciliKayitliKullanici!['username']}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: modalPrimary,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    onPressed: () => setStateDialog(() {
+                                      seciliKayitliKullanici = null;
+                                      _adController.clear();
+                                    }),
+                                    icon: Icon(Icons.close_rounded, size: 18, color: textSecondary),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                        ],
+
+                        // TÜR SEÇİMİ VE FORM (Normal İşçi, Düzenleme veya Seçili Kayıtlı İşçi)
+                        if (mevcutIsci != null ||
+                            eklemeModu == 0 ||
+                            seciliKayitliKullanici != null) ...[
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ChoiceChip(
+                                  label: const SizedBox(
+                                    width: double.infinity,
+                                    child: Text(
+                                      "Çekirdek Ekip",
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  selected: seciliTur == "Çekirdek Ekip",
+                                  onSelected: (val) {
+                                    if (val) {
+                                      setStateDialog(() => seciliTur = "Çekirdek Ekip");
+                                    }
+                                  },
+                                  selectedColor: modalPrimary.withValues(alpha: 0.28),
+                                  labelStyle: TextStyle(
+                                    color: seciliTur == "Çekirdek Ekip"
+                                        ? (isDark ? Colors.white : modalPrimary)
+                                        : textSecondary,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                  backgroundColor: inputFill,
+                                  side: BorderSide.none,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: ChoiceChip(
+                                  label: const SizedBox(
+                                    width: double.infinity,
+                                    child: Text(
+                                      "Misafir",
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  selected: seciliTur == "Misafir",
+                                  onSelected: (val) {
+                                    if (val) {
+                                      setStateDialog(() => seciliTur = "Misafir");
+                                    }
+                                  },
+                                  selectedColor: modalPrimary.withValues(alpha: 0.28),
+                                  labelStyle: TextStyle(
+                                    color: seciliTur == "Misafir"
+                                        ? (isDark ? Colors.white : modalPrimary)
+                                        : textSecondary,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                  backgroundColor: inputFill,
+                                  side: BorderSide.none,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
 
                           // AD SOYAD INPUT
                           TextField(
                             controller: _adController,
-                            style: const TextStyle(color: Colors.white),
+                            style: TextStyle(color: textPrimary),
                             decoration: InputDecoration(
                               hintText: "Ad Soyad",
-                              hintStyle: TextStyle(color: Colors.grey[400]),
-                              prefixIcon: const Icon(
-                                Icons.person,
-                                color: Colors.grey,
-                              ),
+                              hintStyle: TextStyle(color: textSecondary),
+                              prefixIcon: Icon(Icons.person, color: textSecondary),
                               filled: true,
-                              fillColor: Colors.white.withValues(alpha: 0.05),
+                              fillColor: inputFill,
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
                                 borderSide: BorderSide.none,
                               ),
                             ),
                           ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 12),
 
                           // MAAŞ INPUT
                           TextField(
@@ -381,102 +1005,238 @@ class _IsciEkraniState extends State<IsciEkrani>
                               decimal: true,
                             ),
                             inputFormatters: const [SayiFormatlayici()],
-                            style: const TextStyle(color: Colors.white),
+                            style: TextStyle(color: textPrimary),
                             decoration: InputDecoration(
                               hintText: "Günlük Maaş (TL)",
-                              hintStyle: TextStyle(color: Colors.grey[400]),
-                              prefixIcon: const Icon(
+                              hintStyle: TextStyle(color: textSecondary),
+                              prefixIcon: Icon(
                                 Icons.currency_lira_rounded,
-                                color: Colors.grey,
+                                color: textSecondary,
                               ),
                               filled: true,
-                              fillColor: Colors.white.withValues(alpha: 0.05),
+                              fillColor: inputFill,
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
                                 borderSide: BorderSide.none,
                               ),
                             ),
                           ),
+                        ],
 
-                          const SizedBox(height: 24),
+                        if (hataMesaji != null && hataMesaji!.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            hataMesaji!,
+                            style: const TextStyle(
+                              color: Colors.redAccent,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
 
-                          // BUTONLAR
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextButton(
-                                  onPressed: () => Navigator.pop(ctx),
-                                  child: const Text(
-                                    "İptal",
-                                    style: TextStyle(color: Colors.grey),
+                        const SizedBox(height: 18),
+
+                        // BUTONLAR
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => Navigator.pop(ctx),
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(vertical: 13),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
                                 ),
+                                child: const Text("İptal"),
                               ),
+                            ),
+                            if (mevcutIsci != null ||
+                                eklemeModu == 0 ||
+                                seciliKayitliKullanici != null) ...[
                               const SizedBox(width: 12),
                               Expanded(
                                 child: ElevatedButton(
-                                  onPressed: () async {
-                                    if (_adController.text.isNotEmpty &&
-                                        _maasController.text.isNotEmpty) {
-                                      final isci = Isci(
-                                        id: mevcutIsci?.id,
-                                        ad: _adController.text.trim(),
-                                        gunlukMaas: Formatlayici.parse(
-                                          _maasController.text,
-                                        ),
-                                        isciTuru: seciliTur,
-                                        linkedUserId: mevcutIsci?.linkedUserId,
-                                      );
-
-                                      if (mevcutIsci != null) {
-                                        await servisi.isciGuncelle(
-                                          widget.teamId,
-                                          isci,
-                                        );
-                                      } else {
-                                        await servisi.isciEkle(
-                                          widget.teamId,
-                                          isci,
-                                        );
-                                      }
-                                      if (mounted && ctx.mounted) {
-                                        Navigator.pop(ctx);
-                                        PuanlamaServisi.islemSonrasiKontrolEtVeGoster(
-                                          context,
-                                        );
-                                      }
-                                    }
-                                  },
+                                  onPressed: kaydediliyor
+                                      ? null
+                                      : () async {
+                                          if (_adController.text.trim().isEmpty ||
+                                              _maasController.text.trim().isEmpty) {
+                                            setStateDialog(() {
+                                              hataMesaji =
+                                                  'Lütfen ad soyad ve günlük maaş bilgisini girin.';
+                                            });
+                                            return;
+                                          }
+                                          setStateDialog(() {
+                                            kaydediliyor = true;
+                                            hataMesaji = null;
+                                          });
+                                          try {
+                                            final maas = Formatlayici.parse(
+                                              _maasController.text,
+                                            );
+                                            if (mevcutIsci != null) {
+                                              final isci = Isci(
+                                                id: mevcutIsci.id,
+                                                ad: _adController.text.trim(),
+                                                gunlukMaas: maas,
+                                                isciTuru: seciliTur,
+                                                linkedUserId: mevcutIsci.linkedUserId,
+                                              );
+                                              await servisi.isciGuncelle(
+                                                widget.teamId,
+                                                isci,
+                                              );
+                                            } else if (eklemeModu == 1 &&
+                                                seciliKayitliKullanici != null) {
+                                              await servisi
+                                                  .kayitliKullaniciyiIsciOlarakEkle(
+                                                ekipId: widget.teamId,
+                                                targetUid:
+                                                    seciliKayitliKullanici!['uid']
+                                                        .toString(),
+                                                adSoyad: _adController.text.trim(),
+                                                gunlukMaas: maas,
+                                                isciTuru: seciliTur,
+                                              );
+                                            } else {
+                                              final isci = Isci(
+                                                ad: _adController.text.trim(),
+                                                gunlukMaas: maas,
+                                                isciTuru: seciliTur,
+                                              );
+                                              await servisi.isciEkle(
+                                                widget.teamId,
+                                                isci,
+                                              );
+                                            }
+                                            if (modalCtx.mounted) {
+                                              Navigator.of(modalCtx).pop();
+                                            }
+                                            if (mounted) {
+                                              WidgetsBinding.instance
+                                                  .addPostFrameCallback((_) {
+                                                if (mounted) {
+                                                  PuanlamaServisi
+                                                      .islemSonrasiKontrolEtVeGoster(
+                                                    context,
+                                                  );
+                                                }
+                                              });
+                                            }
+                                          } catch (e) {
+                                            if (modalCtx.mounted) {
+                                              setStateDialog(() {
+                                                kaydediliyor = false;
+                                                hataMesaji = e
+                                                    .toString()
+                                                    .replaceFirst('Exception: ', '');
+                                              });
+                                            }
+                                          }
+                                        },
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor: _themePrimary,
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 14,
-                                    ),
+                                    backgroundColor: modalPrimary,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(vertical: 13),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                   ),
-                                  child: const Text(
-                                    "Kaydet",
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
+                                  child: kaydediliyor
+                                      ? const SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : Text(
+                                          eklemeModu == 1 && mevcutIsci == null
+                                              ? "Kayıtlı İşçiyi Ekle"
+                                              : "Kaydet",
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
                                 ),
                               ),
                             ],
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ],
+                      ),
+                    ),
+                  ),
+              ),
             );
           },
         );
       },
+    ).whenComplete(() {
+      aramaCtrl.dispose();
+    });
+  }
+
+  Widget _kayitliYontemButon({
+    required bool isDark,
+    required bool secili,
+    required IconData ikon,
+    required String etiket,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+        decoration: BoxDecoration(
+          color: secili
+              ? _themePrimary.withValues(alpha: isDark ? 0.24 : 0.14)
+              : (isDark
+                  ? Colors.white.withValues(alpha: 0.05)
+                  : Colors.black.withValues(alpha: 0.04)),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: secili ? _themePrimary : AppTheme.cardBorder(isDark),
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              ikon,
+              size: 19,
+              color: secili
+                  ? _themePrimary
+                  : (isDark ? Colors.white70 : const Color(0xFF475569)),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              etiket,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: secili
+                    ? (isDark ? Colors.white : _themePrimary)
+                    : (isDark ? Colors.white70 : const Color(0xFF475569)),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

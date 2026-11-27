@@ -532,6 +532,7 @@ class AIService {
       int tamGun = 0;
       int yarimGun = 0;
       double toplamGun = 0.0;
+      double toplamHakedis = 0.0;
       for (final r in allReports) {
         for (final c in r.calisanlar) {
           if (c.isci.ad.trim().toLowerCase() ==
@@ -539,6 +540,11 @@ class AIService {
               (targetWorker.id != null && c.isci.id == targetWorker.id)) {
             final carpan = parseDurumCarpani(c.durum);
             toplamGun += carpan;
+            final gunlukUcret =
+                c.isci.gunlukMaas > 0
+                    ? c.isci.gunlukMaas
+                    : targetWorker.gunlukMaas;
+            toplamHakedis += gunlukUcret * carpan;
             if (c.durum.contains('Tam') || c.durum.contains('Mesai')) {
               tamGun++;
             } else if (c.durum.contains('Yar')) {
@@ -547,7 +553,6 @@ class AIService {
           }
         }
       }
-      final toplamHakedis = toplamGun * targetWorker.gunlukMaas;
 
       double toplamAvans = 0.0;
       for (final a in allAdvances) {

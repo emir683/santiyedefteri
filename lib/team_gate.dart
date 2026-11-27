@@ -7,6 +7,7 @@ import 'user_model.dart';
 import 'widgets/glass_surface.dart';
 import 'widgets/floating_liquid_app_bar.dart';
 import 'tema_ayarlari.dart';
+import 'widgets/qr_islemleri_widgets.dart';
 
 enum _KullanimTipi { ekipli, kisisel }
 
@@ -26,6 +27,7 @@ class _TeamGateState extends State<TeamGate> {
   bool _loading = false;
   bool _sifreGizli = true;
   bool _sifreTekrarGizli = true;
+  bool _kisiselHesapDaAc = false;
   String _error = '';
   _KullanimTipi? _kullanimTipi;
 
@@ -84,6 +86,14 @@ class _TeamGateState extends State<TeamGate> {
     if (!mounted) return;
 
     if (teamId != null) {
+      if (_kisiselHesapDaAc) {
+        try {
+          await firestoreServisi.kisiselSwitchTercihiKaydet(
+            aktif: true,
+            mevcutOrtakTeamId: teamId,
+          );
+        } catch (_) {}
+      }
       if (mounted && context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -110,6 +120,75 @@ class _TeamGateState extends State<TeamGate> {
     });
   }
 
+  Future<void> _qrIleEkibeKatil() async {
+    final raw = await QrTarayiciEkrani.tara(
+      context,
+      baslik: 'Ekip QR Kodu Okut',
+      altAciklama: 'Katılmak istediğiniz ekibin QR kodunu okutun',
+      yonergeler: const [
+        'Ekip yöneticisi Ekip Yönetimi > Ekip QR Göster bölümünden QR kodu açmalıdır.',
+        'Kodu okuttuğunuzda şifre yazmadan ekibe otomatik katılırsınız.',
+      ],
+    );
+    if (raw == null || !mounted) return;
+
+    final sonuc = QrBaglantiYardimcisi.cozumle(raw);
+    if (sonuc.tur != QrIcerikTuru.ekipDavet) {
+      setState(() {
+        _error = 'Geçerli bir ekip davet QR kodu okutulmadı.';
+      });
+      return;
+    }
+
+    final uid = Provider.of<UserModel?>(context, listen: false)?.uid ??
+        FirebaseAuth.instance.currentUser?.uid ??
+        '';
+    setState(() {
+      _loading = true;
+      _error = '';
+    });
+
+    final firestoreServisi = FirestoreServisi(kullaniciId: uid);
+    try {
+      String? teamId;
+      if (sonuc.ekipId != null && sonuc.ekipId!.isNotEmpty) {
+        teamId = await firestoreServisi.ekibeKatilDavetLinki(
+          sonuc.ekipId!,
+          beklenenEkipAdi: sonuc.ekipAdi,
+        );
+      } else if (sonuc.ekipAdi != null && sonuc.sifre != null) {
+        teamId = await firestoreServisi.ekibeKatil(
+          sonuc.ekipAdi!,
+          sonuc.sifre!,
+        );
+      }
+
+      if (!mounted) return;
+      if (teamId != null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: const Text('QR kod ile ekibe başarıyla katıldınız.'),
+            backgroundColor: AppTheme.primary(context),
+          ),
+        );
+        Navigator.of(context, rootNavigator: true).popUntil(
+          (route) => route.isFirst,
+        );
+        return;
+      }
+      setState(() {
+        _error = 'Ekip bilgileri doğrulanamadı.';
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString().replaceFirst('Exception: ', '');
+        _loading = false;
+      });
+    }
+  }
+
   Future<void> _kisiselDevamEt() async {
     final uid = Provider.of<UserModel?>(context, listen: false)?.uid ?? FirebaseAuth.instance.currentUser?.uid ?? '';
 
@@ -131,6 +210,14 @@ class _TeamGateState extends State<TeamGate> {
     if (!mounted) return;
 
     if (teamId != null) {
+      if (_kisiselHesapDaAc) {
+        try {
+          await firestoreServisi.kisiselSwitchTercihiKaydet(
+            aktif: true,
+            mevcutOrtakTeamId: teamId,
+          );
+        } catch (_) {}
+      }
       if (mounted && context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -423,7 +510,33 @@ class _TeamGateState extends State<TeamGate> {
               ),
             ),
           ],
-          const SizedBox(height: 18),
+          const SizedBox(height: 12),
+          Container(
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: isDark ? 0.12 : 0.07),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: accent.withValues(alpha: 0.25)),
+            ),
+            child: CheckboxListTile(
+              value: _kisiselHesapDaAc,
+              onChanged: (v) => setState(() => _kisiselHesapDaAc = v ?? false),
+              activeColor: accent,
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+              title: const Text(
+                'Kişisel hesabım da açık olsun',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(
+                'Ana Menüde “Kişisel” ve bu ekip arasında tek dokunuşla geçiş yapabileceğiniz anahtar görünür.',
+                style: TextStyle(
+                  fontSize: 11.8,
+                  color: isDark ? Colors.white70 : const Color(0xFF475569),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
           _loading
               ? const Center(child: CircularProgressIndicator())
               : ElevatedButton.icon(
@@ -443,6 +556,36 @@ class _TeamGateState extends State<TeamGate> {
                     _isJoining ? "Ekiple aynı hesaba geç" : "Ekibi kur ve başla",
                   ),
                 ),
+          if (_isJoining && !_loading) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _qrIleEkibeKatil,
+              icon: Icon(Icons.qr_code_scanner_rounded, color: accent),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: accent,
+                side: BorderSide(color: accent.withValues(alpha: 0.45)),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              label: const Text(
+                "QR Kod Okutarak Hızlı Katıl",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              "Ekip yöneticisinin telefonundaki Ekip QR kodunu okutarak şifre girmeden ekibe katılabilirsiniz.",
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark ? Colors.white60 : const Color(0xFF64748B),
+              ),
+            ),
+          ],
         ],
       ),
     );

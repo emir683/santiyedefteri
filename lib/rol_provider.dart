@@ -4,7 +4,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
-enum UserRole { kurucu, yonetici, uye }
+enum UserRole { kurucu, yonetici, uye, isci }
 
 class RolProvider with ChangeNotifier {
   UserRole _rol = UserRole.uye;
@@ -23,6 +23,12 @@ class RolProvider with ChangeNotifier {
 
   bool get isYonetici => _rol == UserRole.yonetici || _rol == UserRole.kurucu;
 
+  /// QR / Kullanıcı adı ile kısıtlı işçi olarak eklenen üyeler
+  bool get isKisitliIsci => _rol == UserRole.isci;
+
+  /// Kısıtlı işçi günlük rapor / puantaj kaydı oluşturamaz veya değiştiremez
+  bool get isGunlukRaporYazabilir => _rol != UserRole.isci;
+
   String get rolAdi {
     switch (_rol) {
       case UserRole.kurucu:
@@ -31,6 +37,8 @@ class RolProvider with ChangeNotifier {
         return 'Yönetici';
       case UserRole.uye:
         return 'Üye';
+      case UserRole.isci:
+        return 'İşçi';
     }
   }
 
@@ -71,6 +79,9 @@ class RolProvider with ChangeNotifier {
             final List<String> yoneticiler = List<String>.from(
               data['yoneticiler'] ?? [],
             );
+            final List<String> kisitliIsciler = List<String>.from(
+              data['kisitliIsciler'] ?? [],
+            );
             final bool personal = data['isPersonal'] ?? false;
 
             UserRole yeniRol;
@@ -78,6 +89,8 @@ class RolProvider with ChangeNotifier {
               yeniRol = UserRole.kurucu;
             } else if (yoneticiler.contains(_kullaniciId)) {
               yeniRol = UserRole.yonetici;
+            } else if (kisitliIsciler.contains(_kullaniciId)) {
+              yeniRol = UserRole.isci;
             } else {
               yeniRol = UserRole.uye;
             }

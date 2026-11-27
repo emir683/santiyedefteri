@@ -1633,7 +1633,7 @@
         if (bulge > 0 && endAngle < startAngle) endAngle += Math.PI * 2;
         if (bulge < 0 && endAngle > startAngle) endAngle -= Math.PI * 2;
 
-        const segs = Math.max(6, Math.min(28, Math.round(Math.abs(theta) * 8)));
+        const segs = Math.max(16, Math.min(36, Math.round(Math.abs(theta) * 12)));
         let prevP = transformPoint(v1.x, v1.y);
         const absR = Math.abs(radius);
         for (let s = 1; s <= segs; s++) {
@@ -1648,6 +1648,7 @@
         if (!e) return;
         // AutoCAD '0' katmanı ve BYBLOCK (aci === 0) mirası
         const effectiveLayer = (e.layer === '0' && parentLayer && parentLayer !== '0') ? parentLayer : (e.layer || '0');
+        if (effectiveLayer.trim().toUpperCase() === 'DEFPOINTS' || (e.layer || '').trim().toUpperCase() === 'DEFPOINTS') return;
         const layerObj = this.ensureLayer(effectiveLayer);
         let color = e.color;
         if (!color) {

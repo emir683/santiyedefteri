@@ -10,9 +10,11 @@ import 'user_model.dart';
 import 'firestore_servisi.dart';
 import 'data_models.dart';
 import 'privacy_provider.dart';
+import 'rol_provider.dart';
 import 'santiye_ekrani.dart';
 import 'isci_ekrani.dart';
 import 'tur_servisi.dart';
+import 'widgets/glass_confirm_dialog.dart';
 import 'widgets/glass_surface.dart';
 import 'widgets/floating_liquid_app_bar.dart';
 import 'widgets/offline_sync_banner.dart';
@@ -43,6 +45,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
   DateTime _seciliGun = DateTime.now();
   DateTime _odaklanilanGun = DateTime.now();
   bool _calendarVisible = false;
+  bool _listeGorunumu = false;
 
   // Rehber Tur Anahtarları
   final GlobalKey _dateBarKey = GlobalKey();
@@ -204,7 +207,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
           BoxShadow(
             color: (hepsiTamam
                     ? const Color(0xFF10B981)
-                    : (hicYok ? Colors.black : const Color(0xFF14B8A6)))
+                    : (hicYok ? Colors.black : AppTheme.primary(context, listen: false)))
                 .withValues(alpha: isDark ? 0.20 : 0.08),
             blurRadius: 14,
             offset: const Offset(0, 4),
@@ -225,7 +228,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                               ? (isDark
                                   ? Colors.white24
                                   : const Color(0xFF94A3B8))
-                              : const Color(0xFF14B8A6)))
+                              : AppTheme.primary(context, listen: false)))
                       .withValues(alpha: 0.20),
                   shape: BoxShape.circle,
                 ),
@@ -293,7 +296,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                               ? (isDark
                                   ? Colors.white10
                                   : const Color(0xFFF1F5F9))
-                              : const Color(0xFF14B8A6)))
+                              : AppTheme.primary(context, listen: false)))
                       .withValues(alpha: isDark ? 0.25 : 0.16),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
@@ -303,7 +306,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                 ? (isDark
                                     ? Colors.white24
                                     : const Color(0xFFCBD5E1))
-                                : const Color(0xFF14B8A6)))
+                                : AppTheme.primary(context, listen: false)))
                         .withValues(alpha: 0.5),
                     width: 1,
                   ),
@@ -339,7 +342,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                       ? Colors.white.withValues(alpha: 0.08)
                       : const Color(0xFFE2E8F0),
               valueColor: AlwaysStoppedAnimation<Color>(
-                hepsiTamam ? const Color(0xFF10B981) : const Color(0xFF14B8A6),
+                hepsiTamam ? const Color(0xFF10B981) : AppTheme.primary(context, listen: false),
               ),
             ),
           ),
@@ -1657,7 +1660,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                             ),
                                             ElevatedButton(
                                               style: ElevatedButton.styleFrom(
-                                                backgroundColor: const Color(0xFF14B8A6),
+                                                backgroundColor: AppTheme.primary(context, listen: false),
                                                 foregroundColor: Colors.white,
                                                 shape: RoundedRectangleBorder(
                                                   borderRadius:
@@ -1726,7 +1729,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                           minimum: const EdgeInsets.fromLTRB(24, 0, 24, 12),
                           child: ElevatedButton(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF14B8A6),
+                              backgroundColor: AppTheme.primary(context, listen: false),
                               foregroundColor: Colors.white,
                               minimumSize: const Size(double.infinity, 54),
                               elevation: 0,
@@ -1975,7 +1978,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
             'aciklama':
                 'Ekranın en üstünde üzerinde çalıştığınız şantiye ve seçili gün gösterilir. Sağdaki rozet raporun yeni mi yoksa daha önceden kayıtlı mı olduğunu belirtir.',
             'ikon': Icons.apartment_rounded,
-            'renk': const Color(0xFF14B8A6),
+            'renk': AppTheme.primary(context, listen: false),
           },
           {
             'baslik': '2. Personel Yoklaması & Puantaj',
@@ -2255,6 +2258,83 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
     );
   }
 
+  Future<void> _raporSilOnayVeUygula(
+    BuildContext dialogContext,
+    FirestoreServisi servisi,
+    GunlukSantiyeRaporu rapor, {
+    VoidCallback? onSilindi,
+  }) async {
+    final rol = Provider.of<RolProvider>(context, listen: false);
+    if (!rol.isGunlukRaporYazabilir) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Bu ekipte "İşçi" yetkisine sahipsiniz. Günlük rapor silme yetkiniz bulunmamaktadır.',
+          ),
+          backgroundColor: Color(0xFFD97706),
+        ),
+      );
+      return;
+    }
+
+    final tarihMetni = DateFormat('d MMMM yyyy, EEEE', 'tr_TR').format(rapor.tarih);
+
+    final onay = await GlassConfirmDialog.sor(
+      context: dialogContext,
+      baslik: 'Günlük Raporu Sil',
+      aciklama:
+          '${rapor.santiyeAdi} şantiyesinin $tarihMetni tarihli günlük raporunu silmek istediğinize emin misiniz?\n\nBu güne ait puantaj ve masraf kayıtları kalıcı olarak silinecektir.',
+      ikon: Icons.delete_outline_rounded,
+      onayMetni: 'Raporu Sil',
+      iptalMetni: 'Vazgeç',
+      tehlikeliMi: true,
+    );
+
+    if (onay != true) return;
+
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await servisi.raporSil(widget.teamId, rapor);
+      onSilindi?.call();
+      if (mounted && messenger != null && messenger.mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(
+                  Icons.delete_sweep_rounded,
+                  color: Colors.white,
+                  size: 19,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${rapor.santiyeAdi} günlük raporu silindi.',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+            backgroundColor: Colors.red.shade600,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted && messenger != null && messenger.mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('Rapor silinirken hata oluştu: $e'),
+            backgroundColor: Colors.red.shade700,
+          ),
+        );
+      }
+    }
+  }
+
   void _raporDuzenle(
     BuildContext context,
     FirestoreServisi servisi,
@@ -2264,6 +2344,20 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
     List<GunlukSantiyeRaporu> seciliGunRaporlari,
     List<GunlukSantiyeRaporu> tumRaporlar,
   ) {
+    final rol = Provider.of<RolProvider>(context, listen: false);
+    if (!rol.isGunlukRaporYazabilir) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Bu ekipte "İşçi" yetkisine sahipsiniz. Günlük rapor kaydını yalnızca ekip yöneticileri girebilir.',
+          ),
+          backgroundColor: Color(0xFFD97706),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
     final rapor =
         mevcutRapor ??
         GunlukSantiyeRaporu(santiyeAdi: santiyeAdi, tarih: _seciliGun);
@@ -2393,6 +2487,11 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
               Future<void> verileriKaydet() async {
                 if (kaydetmeDevamEdiyor) return;
                 setModalState(() => kaydetmeDevamEdiyor = true);
+                bool modalKapandi = false;
+                final bool isOfflineBaslangic =
+                    ConnectivitySyncService.instance.isOffline;
+                final ScaffoldMessengerState? messenger =
+                    mounted ? ScaffoldMessenger.maybeOf(context) : null;
                 rapor.benzinGideri = Formatlayici.parse(benzinCtrl.text);
                 rapor.yemekGideri = Formatlayici.parse(yemekCtrl.text);
                 rapor.ekMasraflar = Formatlayici.parse(ekMasrafCtrl.text);
@@ -2463,6 +2562,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                 ),
                                 onPressed: () {
                                   Navigator.of(dialogContext).pop();
+                                  modalKapandi = true;
                                   if (ctx.mounted) {
                                     Navigator.of(ctx).pop();
                                   }
@@ -2480,13 +2580,12 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                     );
                   } else if (ctx.mounted) {
                     final isOffline =
-                        Provider.of<ConnectivitySyncService>(
-                          ctx,
-                          listen: false,
-                        ).isOffline;
+                        ConnectivitySyncService.instance.isOffline ||
+                        isOfflineBaslangic;
+                    modalKapandi = true;
                     Navigator.of(ctx).pop();
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                    if (mounted && messenger != null && messenger.mounted) {
+                      messenger.showSnackBar(
                         SnackBar(
                           content: Row(
                             children: [
@@ -2518,11 +2617,19 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                           ),
                         ),
                       );
-                      PuanlamaServisi.islemSonrasiKontrolEtVeGoster(context);
+                    }
+                    if (mounted) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) {
+                          PuanlamaServisi.islemSonrasiKontrolEtVeGoster(
+                            context,
+                          );
+                        }
+                      });
                     }
                   }
                 } finally {
-                  if (ctx.mounted) {
+                  if (!modalKapandi && ctx.mounted) {
                     setModalState(() => kaydetmeDevamEdiyor = false);
                   }
                 }
@@ -2697,7 +2804,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                             ),
                                           ),
                                         ),
-                                        const SizedBox(width: 10),
+                                        const SizedBox(width: 8),
 
                                         // Orta: Şantiye Adı ve Tarih (Minimal ve kompakt)
                                         Expanded(
@@ -2712,7 +2819,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: const TextStyle(
-                                                  fontSize: 16.5,
+                                                  fontSize: 15.5,
                                                   fontWeight: FontWeight.w800,
                                                   letterSpacing: -0.3,
                                                 ),
@@ -2730,20 +2837,26 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                                     ),
                                                   ),
                                                   const SizedBox(width: 4),
-                                                  Text(
-                                                    DateFormat(
-                                                      'd MMMM EEEE',
-                                                      'tr_TR',
-                                                    ).format(_seciliGun),
-                                                    style: TextStyle(
-                                                      fontSize: 11.5,
-                                                      fontWeight: FontWeight.w600,
-                                                      color:
-                                                          isDark
-                                                              ? Colors.white70
-                                                              : const Color(
-                                                                0xFF334155,
-                                                              ),
+                                                  Flexible(
+                                                    child: Text(
+                                                      DateFormat(
+                                                        'd MMM EEEE',
+                                                        'tr_TR',
+                                                      ).format(_seciliGun),
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 11.5,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color:
+                                                            isDark
+                                                                ? Colors.white70
+                                                                : const Color(
+                                                                  0xFF334155,
+                                                                ),
+                                                      ),
                                                     ),
                                                   ),
                                                 ],
@@ -2751,7 +2864,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                             ],
                                           ),
                                         ),
-                                        const SizedBox(width: 10),
+                                        const SizedBox(width: 8),
 
                                         // Sağ: Rapor Durum Rozeti & Yardım İkonu
                                         Row(
@@ -2764,7 +2877,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                               ),
                                               decoration: BoxDecoration(
                                                 color: (dahaOnceGirildi
-                                                        ? const Color(0xFF14B8A6)
+                                                        ? AppTheme.primary(context, listen: false)
                                                         : const Color(0xFF3B82F6))
                                                     .withValues(
                                                       alpha: isDark ? 0.22 : 0.14,
@@ -2773,7 +2886,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                                     BorderRadius.circular(10),
                                                 border: Border.all(
                                                   color: (dahaOnceGirildi
-                                                          ? const Color(0xFF14B8A6)
+                                                          ? AppTheme.primary(context, listen: false)
                                                           : const Color(0xFF3B82F6))
                                                       .withValues(alpha: 0.4),
                                                 ),
@@ -2785,11 +2898,68 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                                   fontWeight: FontWeight.w800,
                                                   color:
                                                       dahaOnceGirildi
-                                                          ? const Color(0xFF14B8A6)
+                                                          ? AppTheme.primary(context, listen: false)
                                                           : const Color(0xFF3B82F6),
                                                 ),
                                               ),
                                             ),
+                                            if (dahaOnceGirildi) ...[
+                                              const SizedBox(width: 6),
+                                              Material(
+                                                color: Colors.transparent,
+                                                child: InkWell(
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                  onTap:
+                                                      kaydetmeDevamEdiyor
+                                                          ? null
+                                                          : () =>
+                                                              _raporSilOnayVeUygula(
+                                                                ctx,
+                                                                servisi,
+                                                                mevcutRapor,
+                                                                onSilindi: () {
+                                                                  if (ctx
+                                                                      .mounted) {
+                                                                    Navigator.of(
+                                                                      ctx,
+                                                                    ).pop();
+                                                                  }
+                                                                },
+                                                              ),
+                                                  child: Container(
+                                                    padding:
+                                                        const EdgeInsets.all(6),
+                                                    decoration: BoxDecoration(
+                                                      color: Colors.red
+                                                          .withValues(
+                                                            alpha:
+                                                                isDark
+                                                                    ? 0.20
+                                                                    : 0.12,
+                                                          ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            10,
+                                                          ),
+                                                      border: Border.all(
+                                                        color: Colors.red
+                                                            .withValues(
+                                                              alpha: 0.45,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                    child: Icon(
+                                                      Icons
+                                                          .delete_outline_rounded,
+                                                      size: 16,
+                                                      color:
+                                                          Colors.red.shade400,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
                                             const SizedBox(width: 6),
                                             Material(
                                               color: Colors.transparent,
@@ -3528,7 +3698,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                         boxShadow: [
                                           BoxShadow(
                                             color: (dahaOnceGirildi
-                                                    ? const Color(0xFF0D9488)
+                                                    ? AppTheme.secondary(context, listen: false)
                                                     : const Color(0xFF16A34A))
                                                 .withValues(alpha: 0.35),
                                             blurRadius: 12,
@@ -3958,7 +4128,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
         border: Border.all(
           color:
               secili
-                  ? const Color(0xFF14B8A6)
+                  ? AppTheme.primary(context, listen: false)
                   : (isDark
                       ? Colors.white.withValues(alpha: 0.06)
                       : const Color(0xFFE2E8F0)),
@@ -5039,7 +5209,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
   }
 
   Widget _buildHazirlikChip({required String label, required bool aktif}) {
-    final renk = aktif ? const Color(0xFF14B8A6) : const Color(0xFFEF4444);
+    final renk = aktif ? AppTheme.primary(context, listen: false) : const Color(0xFFEF4444);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
@@ -5069,13 +5239,606 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
     );
   }
 
+  Widget _buildGorunumSecici(bool isDark, int toplamRaporSayisi) {
+    final primary = _themePrimary;
+    final contrast = _themeContrastIcon;
+    final gradient = AppTheme.gradient(context);
+
+    Widget buildTab({
+      required String baslik,
+      required IconData ikon,
+      required bool secili,
+      required VoidCallback onTap,
+      String? rozet,
+    }) {
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+            decoration: BoxDecoration(
+              gradient:
+                  secili
+                      ? LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: gradient,
+                      )
+                      : null,
+              borderRadius: BorderRadius.circular(14),
+              boxShadow:
+                  secili
+                      ? [
+                        BoxShadow(
+                          color: primary.withValues(alpha: 0.25),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ]
+                      : null,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  ikon,
+                  size: 16,
+                  color:
+                      secili
+                          ? Colors.white
+                          : (isDark ? Colors.white60 : Colors.black54),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    baslik,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: secili ? FontWeight.w800 : FontWeight.w600,
+                      color:
+                          secili
+                              ? Colors.white
+                              : (isDark ? Colors.white70 : Colors.black87),
+                    ),
+                  ),
+                ),
+                if (rozet != null) ...[
+                  const SizedBox(width: 5),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color:
+                          secili
+                              ? Colors.white.withValues(alpha: 0.24)
+                              : primary.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      rozet,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: secili ? Colors.white : contrast,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+      child: GlassSectionCard(
+        padding: const EdgeInsets.all(4),
+        borderRadius: 18,
+        child: Row(
+          children: [
+            buildTab(
+              baslik: 'Günlük',
+              ikon: Icons.calendar_today_rounded,
+              secili: !_listeGorunumu,
+              onTap: () {
+                if (_listeGorunumu) {
+                  setState(() => _listeGorunumu = false);
+                }
+              },
+            ),
+            const SizedBox(width: 4),
+            buildTab(
+              baslik: 'Tüm Raporlar',
+              ikon: Icons.view_agenda_rounded,
+              secili: _listeGorunumu,
+              rozet: '$toplamRaporSayisi',
+              onTap: () {
+                if (!_listeGorunumu) {
+                  setState(() {
+                    _listeGorunumu = true;
+                    _calendarVisible = false;
+                  });
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTumRaporlarListesi({
+    required BuildContext context,
+    required bool isDark,
+    required FirestoreServisi servisi,
+    required List<GunlukSantiyeRaporu> tumRaporlar,
+    required List<Isci> tumIsciler,
+  }) {
+    final primary = _themePrimary;
+    final contrast = _themeContrastIcon;
+    final silmeYetkisi =
+        Provider.of<RolProvider>(context, listen: false).isGunlukRaporYazabilir;
+
+    if (tumRaporlar.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: GlassSectionCard(
+            borderRadius: 22,
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.assignment_outlined,
+                  size: 44,
+                  color: contrast.withValues(alpha: 0.7),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Henüz girilmiş günlük rapor yok',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: isDark ? Colors.white : const Color(0xFF102A43),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Günlük sekmesinden bir şantiye seçip ilk raporunuzu girdiğinizde burada ay ve günlere göre sıralı şekilde listelenir.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: isDark ? Colors.white60 : Colors.black54,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    // En yeniden en eskiye sırala
+    final sirali = List<GunlukSantiyeRaporu>.from(tumRaporlar)
+      ..sort((a, b) => b.tarih.compareTo(a.tarih));
+
+    // Aylık rapor sayılarını hesapla
+    final Map<String, int> aylikSayac = {};
+    for (final r in sirali) {
+      final ayKey = '${r.tarih.year}-${r.tarih.month}';
+      aylikSayac[ayKey] = (aylikSayac[ayKey] ?? 0) + 1;
+    }
+
+    // Düz öğe listesi oluştur: Ay Çizgisi -> Gün Çizgisi -> Rapor Kartı
+    final List<Widget> ogeler = [];
+    String? sonAyKey;
+    String? sonGunKey;
+    final bugun = DateTime.now();
+    final dun = bugun.subtract(const Duration(days: 1));
+
+    for (final rapor in sirali) {
+      final ayKey = '${rapor.tarih.year}-${rapor.tarih.month}';
+      final gunKey =
+          '${rapor.tarih.year}-${rapor.tarih.month}-${rapor.tarih.day}';
+
+      // AY AYIRICI ÇİZGİSİ
+      if (ayKey != sonAyKey) {
+        sonAyKey = ayKey;
+        sonGunKey = null;
+        final ayMetni =
+            DateFormat('MMMM yyyy', 'tr_TR').format(rapor.tarih).toUpperCase();
+        final ayAdet = aylikSayac[ayKey] ?? 0;
+
+        ogeler.add(
+          Padding(
+            padding: EdgeInsets.only(
+              top: ogeler.isEmpty ? 4 : 18,
+              bottom: 8,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    height: 1.5,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          primary.withValues(alpha: 0.0),
+                          primary.withValues(alpha: isDark ? 0.55 : 0.45),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: primary.withValues(alpha: isDark ? 0.22 : 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: primary.withValues(alpha: 0.42),
+                      width: 1.1,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.calendar_month_rounded,
+                        size: 13.5,
+                        color: contrast,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        ayMetni,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.5,
+                          color: contrast,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color:
+                              isDark
+                                  ? Colors.black.withValues(alpha: 0.28)
+                                  : Colors.white.withValues(alpha: 0.8),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '$ayAdet Rapor',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: isDark ? Colors.white70 : Colors.black87,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Container(
+                    height: 1.5,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          primary.withValues(alpha: isDark ? 0.55 : 0.45),
+                          primary.withValues(alpha: 0.0),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+
+      // GÜN AYIRICI ÇİZGİSİ
+      if (gunKey != sonGunKey) {
+        sonGunKey = gunKey;
+        final gunMetni = DateFormat('d MMMM EEEE', 'tr_TR').format(rapor.tarih);
+        final String? ozelEtiket =
+            isSameDay(rapor.tarih, bugun)
+                ? 'Bugün'
+                : (isSameDay(rapor.tarih, dun) ? 'Dün' : null);
+
+        ogeler.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 6),
+            child: Row(
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: primary,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 7),
+                Text(
+                  gunMetni,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: isDark ? Colors.white70 : const Color(0xFF334155),
+                  ),
+                ),
+                if (ozelEtiket != null) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF10B981).withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      ozelEtiket,
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        color:
+                            isDark
+                                ? const Color(0xFF6EE7B7)
+                                : const Color(0xFF047857),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Divider(
+                    height: 1,
+                    thickness: 1,
+                    color:
+                        isDark
+                            ? Colors.white.withValues(alpha: 0.10)
+                            : Colors.black.withValues(alpha: 0.08),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+
+      // RAPOR KARTI
+      final toplamGider =
+          rapor.benzinGideri + rapor.yemekGideri + rapor.ekMasraflar;
+      final calisanSayisi = rapor.calisanlar.length;
+      final gunRaporlari =
+          sirali.where((r) => isSameDay(r.tarih, rapor.tarih)).toList();
+
+      ogeler.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: GlassSectionCard(
+            borderRadius: 18,
+            padding: EdgeInsets.zero,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () {
+                  setState(() {
+                    _seciliGun = rapor.tarih;
+                    _odaklanilanGun = rapor.tarih;
+                  });
+                  _raporDuzenle(
+                    context,
+                    servisi,
+                    rapor.santiyeAdi,
+                    rapor,
+                    tumIsciler,
+                    gunRaporlari,
+                    tumRaporlar,
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: primary.withValues(
+                            alpha: isDark ? 0.20 : 0.12,
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.apartment_rounded,
+                          size: 20,
+                          color: contrast,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              rapor.santiyeAdi,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                                color:
+                                    isDark
+                                        ? Colors.white
+                                        : const Color(0xFF0F172A),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Consumer<PrivacyProvider>(
+                              builder: (_, privacy, __) {
+                                final gizli = privacy.isHidden;
+                                final giderStr =
+                                    gizli
+                                        ? '•••• TL'
+                                        : Formatlayici.yap(toplamGider);
+                                return Wrap(
+                                  spacing: 10,
+                                  runSpacing: 4,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.groups_rounded,
+                                          size: 13.5,
+                                          color:
+                                              isDark
+                                                  ? Colors.white60
+                                                  : Colors.black54,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          '$calisanSayisi Kişi',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                            color:
+                                                isDark
+                                                    ? Colors.white70
+                                                    : Colors.black87,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (toplamGider > 0)
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.payments_outlined,
+                                            size: 13.5,
+                                            color:
+                                                isDark
+                                                    ? const Color(0xFF6EE7B7)
+                                                    : const Color(0xFF059669),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            giderStr,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w800,
+                                              color:
+                                                  isDark
+                                                      ? const Color(0xFF6EE7B7)
+                                                      : const Color(0xFF059669),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                  ],
+                                );
+                              },
+                            ),
+                            if (rapor.aciklama.trim().isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                rapor.aciklama.trim(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color:
+                                      isDark ? Colors.white54 : Colors.black54,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (silmeYetkisi) ...[
+                        const SizedBox(width: 6),
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap:
+                                () => _raporSilOnayVeUygula(
+                                  context,
+                                  servisi,
+                                  rapor,
+                                ),
+                            child: Container(
+                              padding: const EdgeInsets.all(7),
+                              decoration: BoxDecoration(
+                                color: Colors.red.withValues(
+                                  alpha: isDark ? 0.18 : 0.10,
+                                ),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: Colors.red.withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.delete_outline_rounded,
+                                size: 16,
+                                color: Colors.red.shade400,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 100),
+      children: ogeler,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = Provider.of<UserModel?>(context, listen: false);
     final servisi = FirestoreServisi(kullaniciId: user?.uid ?? '');
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
     final genisBaslangic = DateTime(2024, 1, 1);
-    final genisBitis = DateTime(2026, 12, 31);
+    final genisBitis = DateTime(DateTime.now().year + 1, 12, 31);
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -5123,8 +5886,10 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                         ),
                       ),
                       const OfflineSyncBanner(),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      _buildGorunumSecici(isDark, tumRaporlar.length),
+                      if (!_listeGorunumu)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
                         child: KeyedSubtree(
                           key: _dateBarKey,
                           child: GlassSectionCard(
@@ -5338,7 +6103,7 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                           ),
                         ),
                       ),
-                      if (_calendarVisible)
+                      if (!_listeGorunumu && _calendarVisible)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                           child: GlassSectionCard(
@@ -5500,8 +6265,10 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                             ),
                           ),
                         ),
-                      const SizedBox(height: 10),
-                      _buildDemoDailyReportCard(isDark),
+                      if (!_listeGorunumu) ...[
+                        const SizedBox(height: 10),
+                        _buildDemoDailyReportCard(isDark),
+                      ],
                       Expanded(
                         child: StreamBuilder<List<Santiye>>(
                           stream: servisi.getSantiyelerStream(widget.teamId),
@@ -5521,6 +6288,16 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                   );
                                 }
                                 final tumIsciler = snapshotIsciler.data ?? [];
+
+                                if (_listeGorunumu) {
+                                  return _buildTumRaporlarListesi(
+                                    context: context,
+                                    isDark: isDark,
+                                    servisi: servisi,
+                                    tumRaporlar: tumRaporlar,
+                                    tumIsciler: tumIsciler,
+                                  );
+                                }
 
                                 // Yeni kullanıcı için onboarding kontrolü
                                 if (!_isTourActive &&
@@ -5854,6 +6631,71 @@ class _GunlukRaporEkraniState extends State<GunlukRaporEkrani>
                                                           ],
                                                         ),
                                                       ),
+                                                      if (Provider.of<
+                                                        RolProvider
+                                                      >(
+                                                        context,
+                                                        listen: false,
+                                                      ).isGunlukRaporYazabilir) ...[
+                                                        const SizedBox(
+                                                          width: 6,
+                                                        ),
+                                                        Material(
+                                                          color:
+                                                              Colors
+                                                                  .transparent,
+                                                          child: InkWell(
+                                                            borderRadius:
+                                                                BorderRadius.circular(
+                                                                  10,
+                                                                ),
+                                                            onTap:
+                                                                () =>
+                                                                    _raporSilOnayVeUygula(
+                                                                      context,
+                                                                      servisi,
+                                                                      mevcutRapor,
+                                                                    ),
+                                                            child: Container(
+                                                              padding:
+                                                                  const EdgeInsets.all(
+                                                                    6,
+                                                                  ),
+                                                              decoration: BoxDecoration(
+                                                                color: Colors
+                                                                    .red
+                                                                    .withValues(
+                                                                      alpha:
+                                                                          isDark
+                                                                              ? 0.20
+                                                                              : 0.10,
+                                                                    ),
+                                                                borderRadius:
+                                                                    BorderRadius.circular(
+                                                                      10,
+                                                                    ),
+                                                                border: Border.all(
+                                                                  color: Colors
+                                                                      .red
+                                                                      .withValues(
+                                                                        alpha:
+                                                                            0.38,
+                                                                      ),
+                                                                ),
+                                                              ),
+                                                              child: Icon(
+                                                                Icons
+                                                                    .delete_outline_rounded,
+                                                                size: 16,
+                                                                color:
+                                                                    Colors
+                                                                        .red
+                                                                        .shade400,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
                                                     ],
                                                   ),
                                                   const SizedBox(height: 12),

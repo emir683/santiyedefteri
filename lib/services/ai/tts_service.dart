@@ -130,7 +130,10 @@ class TtsService {
     // 1. Kod bloklarını ve linkleri kaldır
     text = text.replaceAll(RegExp(r'```[\s\S]*?```'), '');
     text = text.replaceAll(RegExp(r'`.*?`'), '');
-    text = text.replaceAll(RegExp(r'\[([^\]]+)\]\([^\)]+\)'), r'$1');
+    text = text.replaceAllMapped(
+      RegExp(r'\[([^\]]+)\]\([^\)]+\)'),
+      (m) => m.group(1) ?? '',
+    );
     text = text.replaceAll(RegExp(r'https?:\/\/\S+'), '');
 
     // 2. Başlık ve ayraçları temizle (#, ###, ---, ───)
@@ -138,9 +141,18 @@ class TtsService {
     text = text.replaceAll(RegExp(r'[-─=]{3,}'), ' ');
 
     // 3. Kalınlık, eğiklik, liste işaretleri (*, **, _, •)
-    text = text.replaceAll(RegExp(r'\*\*([^*]+)\*\*'), r'$1');
-    text = text.replaceAll(RegExp(r'\*([^*]+)\*'), r'$1');
-    text = text.replaceAll(RegExp(r'_([^_]+)_'), r'$1');
+    text = text.replaceAllMapped(
+      RegExp(r'\*\*([^*]+)\*\*'),
+      (m) => m.group(1) ?? '',
+    );
+    text = text.replaceAllMapped(
+      RegExp(r'\*([^*]+)\*'),
+      (m) => m.group(1) ?? '',
+    );
+    text = text.replaceAllMapped(
+      RegExp(r'_([^_]+)_'),
+      (m) => m.group(1) ?? '',
+    );
     text = text.replaceAll(RegExp(r'^[•\-\*]\s*', multiLine: true), '');
 
     // 4. Sembol dönüşümleri (örneğin m² -> metrekare, m³ -> metreküp, TL -> Türk lirası)

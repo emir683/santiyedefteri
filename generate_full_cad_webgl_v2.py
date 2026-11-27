@@ -307,7 +307,7 @@ if os.path.exists(dxf_candidate):
             try:
                 raw_aci = int(lyr.dxf.color) if lyr.dxf.hasattr('color') else 7
                 flags = int(lyr.dxf.flags) if lyr.dxf.hasattr('flags') else 0
-                is_vis = (raw_aci >= 0) and ((flags & 1) == 0)
+                is_vis = (raw_aci >= 0) and ((flags & 1) == 0) and (lname.strip().upper() != 'DEFPOINTS')
                 dxf_layer_visible[lname] = is_vis
                 ltype = str(lyr.dxf.linetype) if lyr.dxf.hasattr('linetype') else 'Continuous'
                 dxf_layer_linetypes[lname] = ltype
@@ -374,9 +374,9 @@ def add_line(x1, y1, x2, y2, color, layer_name='0'):
         return
     if abs(x1) > MAX_COORD_LIMIT or abs(y1) > MAX_COORD_LIMIT or abs(x2) > MAX_COORD_LIMIT or abs(y2) > MAX_COORD_LIMIT:
         return
-    if abs(x1 - x2) < 1e-3 and abs(y1 - y2) < 1e-3:
+    if abs(x1 - x2) < 1e-4 and abs(y1 - y2) < 1e-4:
         return
-    lines_data.extend([round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1), int(color)])
+    lines_data.extend([round(x1, 3), round(y1, 3), round(x2, 3), round(y2, 3), int(color)])
     layer_counts[layer_name] += 1
 
 def emit_styled_line(x1, y1, x2, y2, color, layer_name='0', linetype_str='Continuous'):
@@ -438,9 +438,9 @@ def add_triangle(p1, p2, p3, color, layer_name='0'):
     if abs(p1[0]) > MAX_COORD_LIMIT or abs(p1[1]) > MAX_COORD_LIMIT:
         return
     triangles_data.extend([
-        round(p1[0], 1), round(p1[1], 1),
-        round(p2[0], 1), round(p2[1], 1),
-        round(p3[0], 1), round(p3[1], 1),
+        round(p1[0], 3), round(p1[1], 3),
+        round(p2[0], 3), round(p2[1], 3),
+        round(p3[0], 3), round(p3[1], 3),
         int(color)
     ])
     layer_counts[layer_name] += 1
@@ -449,7 +449,7 @@ def emit_thick_segment(p1, p2, width_world, c_int, layer_name='0'):
     dx = p2[0] - p1[0]
     dy = p2[1] - p1[1]
     seg_len = math.hypot(dx, dy)
-    if seg_len < 1e-3:
+    if seg_len < 1e-4:
         return
     add_line(p1[0], p1[1], p2[0], p2[1], c_int, layer_name)
     if width_world <= 0.6:
@@ -464,8 +464,6 @@ def emit_thick_segment(p1, p2, width_world, c_int, layer_name='0'):
     fill_c = scale_rgb(c_int, 0.72)
     add_triangle(a, b, c, fill_c, layer_name)
     add_triangle(a, c, d, fill_c, layer_name)
-    add_line(a[0], a[1], b[0], b[1], c_int, layer_name)
-    add_line(d[0], d[1], c[0], c[1], c_int, layer_name)
 
 def add_text(wx, wy, size, fill_or_int, raw_t, rot_deg=0.0, layer_name='0', halign=0, valign=0):
     if not (math.isfinite(wx) and math.isfinite(wy)):
@@ -585,7 +583,7 @@ def extract_directly_from_dxf(doc):
             ea += 2.0 * math.pi
         elif bulge < 0 and ea > sa:
             ea -= 2.0 * math.pi
-        segs = max(6, min(28, int(abs(theta) * 8) + 2))
+        segs = max(18, min(36, int(abs(theta) * 12) + 4)) if abs(theta) >= 0.8 else max(10, min(28, int(abs(theta) * 10) + 4))
         return [
             (cx + abs_r * math.cos(sa + (s / segs) * (ea - sa)),
              cy + abs_r * math.sin(sa + (s / segs) * (ea - sa)))
@@ -603,7 +601,7 @@ def extract_directly_from_dxf(doc):
         return w_pts
 
     def enhance_structural_polygon(world_loop, c_int, eff_layer):
-        if len(world_loop) < 3:
+        if len(world_loop) < 4 or len(world_loop) > 8:
             return
         xs = [p[0] for p in world_loop]
         ys = [p[1] for p in world_loop]
@@ -613,6 +611,19 @@ def extract_directly_from_dxf(doc):
         max_d = max(bw, bh)
         # Tipik kolon veya perde kesiti boyutları (12 birim - 2500 birim arası)
         if min_d < 12.0 or min_d > 450.0 or max_d > 3200.0:
+            return
+        # Yalnızca dikdörtgen / ortogonal kesitleri (4 köşe veya L/T perde) tara; altıgen/daire/donatı sembollerini tarama!
+        poly_area = 0.0
+        n_lp = len(world_loop)
+        for i_p in range(n_lp):
+            x_a, y_a = world_loop[i_p]
+            x_b, y_b = world_loop[(i_p + 1) % n_lp]
+            poly_area += (x_a * y_b - x_b * y_a)
+        poly_area = abs(poly_area) * 0.5
+        bbox_area = bw * bh
+        if bbox_area <= 1e-3:
+            return
+        if n_lp == 6 or (n_lp <= 5 and (poly_area / bbox_area) < 0.78):
             return
         lyr_low = eff_layer.lower()
         is_col = any(k in lyr_low for k in ['kolon', 'column', 'sutun', 'sütun', 'col', 'plil'])
@@ -643,7 +654,7 @@ def extract_directly_from_dxf(doc):
 
         raw_layer = ent.dxf.layer if ent.dxf.hasattr('layer') else '0'
         eff_layer = parent_layer if (raw_layer == '0' and parent_layer != '0') else raw_layer
-        if not dxf_layer_visible.get(eff_layer, True):
+        if not dxf_layer_visible.get(eff_layer, True) or eff_layer.strip().upper() == 'DEFPOINTS' or raw_layer.strip().upper() == 'DEFPOINTS':
             return
 
         c_int = get_dxf_entity_color(ent, eff_layer, parent_color)
@@ -664,16 +675,55 @@ def extract_directly_from_dxf(doc):
                 return
             is_closed = bool(ent.closed)
             const_w = float(ent.dxf.const_width) if ent.dxf.hasattr('const_width') else 0.0
+            # AutoCAD DONUT (2 köşeli, bulge ~= +-1.0 olan kapalı dairesel halka/donatı noktası)
+            if is_closed and len(pts) == 2 and abs(float(pts[0][4])) >= 0.85 and abs(float(pts[1][4])) >= 0.85:
+                x1, y1, sw1, ew1, _ = pts[0]
+                x2, y2, _, _, _ = pts[1]
+                cx_o = (float(x1) + float(x2)) * 0.5
+                cy_o = (float(y1) + float(y2)) * 0.5
+                r_mid = math.hypot(float(x2) - float(x1), float(y2) - float(y1)) * 0.5
+                w_loc = const_w if const_w > 0 else max(float(sw1), float(ew1))
+                r_out = r_mid + w_loc * 0.5
+                r_in = max(0.0, r_mid - w_loc * 0.5)
+                if r_out > 1e-4:
+                    segs_d = 28
+                    out_ring = [
+                        ocs_pt_to_world(ent, cx_o + r_out * math.cos(2.0 * math.pi * k / segs_d), cy_o + r_out * math.sin(2.0 * math.pi * k / segs_d), mat)
+                        for k in range(segs_d)
+                    ]
+                    for k in range(segs_d):
+                        p_a = out_ring[k]
+                        p_b = out_ring[(k + 1) % segs_d]
+                        add_line(p_a[0], p_a[1], p_b[0], p_b[1], c_int, eff_layer)
+                    if w_loc * scale_mag > 0.4:
+                        fill_d = scale_rgb(c_int, 0.78)
+                        w_c = ocs_pt_to_world(ent, cx_o, cy_o, mat)
+                        if r_in <= r_out * 0.25:
+                            for k in range(segs_d):
+                                add_triangle(w_c, out_ring[k], out_ring[(k + 1) % segs_d], fill_d, eff_layer)
+                        else:
+                            in_ring = [
+                                ocs_pt_to_world(ent, cx_o + r_in * math.cos(2.0 * math.pi * k / segs_d), cy_o + r_in * math.sin(2.0 * math.pi * k / segs_d), mat)
+                                for k in range(segs_d)
+                            ]
+                            for k in range(segs_d):
+                                k2 = (k + 1) % segs_d
+                                add_triangle(in_ring[k], out_ring[k], out_ring[k2], fill_d, eff_layer)
+                                add_triangle(in_ring[k], out_ring[k2], in_ring[k2], fill_d, eff_layer)
+                return
             count = len(pts) if is_closed else len(pts) - 1
             loop_pts = []
+            has_bulge = False
             for i in range(count):
                 x1, y1, sw1, ew1, b1 = pts[i]
+                if abs(float(b1)) > 1e-3:
+                    has_bulge = True
                 x2, y2, _, _, _ = pts[(i + 1) % len(pts)]
                 seg_w = (const_w if const_w > 0 else max(float(sw1), float(ew1))) * scale_mag
                 w_seg = emit_bulge_arc_ent(ent, float(x1), float(y1), float(x2), float(y2), float(b1), mat, c_int, eff_layer, seg_w, eff_ltype)
                 if w_seg:
                     loop_pts.extend(w_seg[:-1])
-            if is_closed and len(loop_pts) >= 3:
+            if is_closed and not has_bulge and len(loop_pts) >= 4:
                 enhance_structural_polygon(loop_pts, c_int, eff_layer)
 
         elif etype == 'POLYLINE':
@@ -684,17 +734,20 @@ def extract_directly_from_dxf(doc):
             default_w = float(ent.dxf.default_start_width) if ent.dxf.hasattr('default_start_width') else 0.0
             count = len(verts) if is_closed else len(verts) - 1
             loop_pts = []
+            has_bulge_poly = False
             for i in range(count):
                 v1 = verts[i]
                 v2 = verts[(i + 1) % len(verts)]
                 p1_loc = v1.dxf.location
                 p2_loc = v2.dxf.location
                 b1 = float(v1.dxf.bulge) if v1.dxf.hasattr('bulge') else 0.0
+                if abs(b1) > 1e-3:
+                    has_bulge_poly = True
                 vw = float(v1.dxf.start_width) if v1.dxf.hasattr('start_width') else default_w
                 w_seg = emit_bulge_arc_ent(ent, float(p1_loc.x), float(p1_loc.y), float(p2_loc.x), float(p2_loc.y), b1, mat, c_int, eff_layer, vw * scale_mag, eff_ltype)
                 if w_seg:
                     loop_pts.extend(w_seg[:-1])
-            if is_closed and len(loop_pts) >= 3:
+            if is_closed and not has_bulge_poly and len(loop_pts) >= 4:
                 enhance_structural_polygon(loop_pts, c_int, eff_layer)
 
         elif etype == 'CIRCLE':
@@ -831,18 +884,17 @@ def extract_directly_from_dxf(doc):
             is_solid = (ent.dxf.solid_fill == 1) if ent.dxf.hasattr('solid_fill') else (pat == 'SOLID')
 
             is_sheet_bg = any(ex in lyr_low for ex in ['pafta', 'antet', 'cerceve', 'çerçeve'])
-            if is_sheet_bg:
+            if is_sheet_bg or pat == 'HONEY':
                 return
 
             is_col = any(k in lyr_low for k in ['kolon', 'column', 'sutun', 'sütun', 'col', 'plil'])
             is_wall = any(w in lyr_low for w in ['perde', 'kiris', 'kiriş', 'beam', 'wall', 'duvar', 'beton', 'kesit'])
             is_tile = (
-                pat in ('NET', 'NET3', 'BOX', 'SQUARE', 'ANSI37', 'CROSS', 'HONEY') or
+                pat in ('NET', 'NET3', 'BOX', 'SQUARE', 'ANSI37', 'CROSS') or
                 any(t in lyr_low for t in ['islak', 'ıslak', 'seramik', 'karo', 'fayans', 'banyo', 'mutfak', 'tefris', 'tefriş'])
             )
             is_conc = ('CONC' in pat or 'GRAV' in pat or 'SAND' in pat or 'EARTH' in pat or 'AR-B' in pat)
 
-            c_outline = c_int
             all_loops = []
 
             for path_obj in ent.paths:
@@ -853,17 +905,16 @@ def extract_directly_from_dxf(doc):
                         v1 = vlist[idx_v]
                         v2 = vlist[(idx_v + 1) % len(vlist)]
                         b_val = float(v1[2]) if len(v1) > 2 else 0.0
-                        seg_pts = emit_bulge_arc_ent(ent, float(v1[0]), float(v1[1]), float(v2[0]), float(v2[1]), b_val, mat, c_outline, eff_layer)
-                        if seg_pts:
-                            pts.extend(seg_pts[:-1])
+                        ocs_pts = sample_bulge_ocs(float(v1[0]), float(v1[1]), float(v2[0]), float(v2[1]), b_val)
+                        w_pts = [ocs_pt_to_world(ent, px, py, mat) for px, py in ocs_pts]
+                        if w_pts:
+                            pts.extend(w_pts[:-1])
                 elif hasattr(path_obj, 'edges'):
                     for edge in path_obj.edges:
                         ED_TYPE = type(edge).__name__
                         if ED_TYPE == 'LineEdge' or hasattr(edge, 'start'):
                             s_pt = edge.start; e_pt = edge.end
                             w_p1 = ocs_pt_to_world(ent, float(s_pt[0]), float(s_pt[1]), mat)
-                            w_p2 = ocs_pt_to_world(ent, float(e_pt[0]), float(e_pt[1]), mat)
-                            add_line(w_p1[0], w_p1[1], w_p2[0], w_p2[1], c_outline, eff_layer)
                             pts.append(w_p1)
                         elif ED_TYPE == 'ArcEdge' or hasattr(edge, 'center'):
                             c_pt = edge.center
@@ -873,28 +924,23 @@ def extract_directly_from_dxf(doc):
                             sa_e = math.radians(float(getattr(edge, 'start_angle', 0.0)))
                             ea_e = math.radians(float(getattr(edge, 'end_angle', 360.0)))
                             ccw_e = bool(getattr(edge, 'ccw', True))
-                            if ccw_e and ea_e < sa_e:
+                            if abs(ea_e - sa_e) < 1e-4:
+                                ea_e = sa_e + (2.0 * math.pi if ccw_e else -2.0 * math.pi)
+                            elif ccw_e and ea_e < sa_e:
                                 ea_e += 2.0 * math.pi
                             elif not ccw_e and ea_e > sa_e:
                                 ea_e -= 2.0 * math.pi
-                            prev_e = None
-                            for s_i in range(11):
-                                a_i = sa_e + (s_i / 10.0) * (ea_e - sa_e)
+                            segs_e = max(18, min(36, int(abs(ea_e - sa_e) * 12) + 4))
+                            for s_i in range(segs_e):
+                                a_i = sa_e + (s_i / float(segs_e)) * (ea_e - sa_e)
                                 w_pi = ocs_pt_to_world(ent, float(c_pt[0]) + rad_e * math.cos(a_i), float(c_pt[1]) + rad_e * math.sin(a_i), mat)
                                 pts.append(w_pi)
-                                if prev_e is not None:
-                                    add_line(prev_e[0], prev_e[1], w_pi[0], w_pi[1], c_outline, eff_layer)
-                                prev_e = w_pi
                         elif ED_TYPE == 'SplineEdge':
                             ctrl = getattr(edge, 'control_points', []) or getattr(edge, 'fit_points', [])
                             if len(ctrl) >= 2:
-                                prev_s = ocs_pt_to_world(ent, float(ctrl[0][0]), float(ctrl[0][1]), mat)
-                                pts.append(prev_s)
-                                for sc in ctrl[1:]:
+                                for sc in ctrl:
                                     cur_s = ocs_pt_to_world(ent, float(sc[0]), float(sc[1]), mat)
-                                    add_line(prev_s[0], prev_s[1], cur_s[0], cur_s[1], c_outline, eff_layer)
                                     pts.append(cur_s)
-                                    prev_s = cur_s
                 if len(pts) >= 3:
                     all_loops.append(pts)
 
@@ -1153,7 +1199,7 @@ if not used_direct_dxf and os.path.exists(svg_path):
                 mat = multiply_matrices(mat, args[:6])
         return mat
 
-    def arc_to_segments(x1, y1, rx, ry, phi_deg, large_arc, sweep, x2, y2, num_segs=16):
+    def arc_to_segments(x1, y1, rx, ry, phi_deg, large_arc, sweep, x2, y2, num_segs=28):
         if (abs(x1 - x2) < 1e-4 and abs(y1 - y2) < 1e-4) or rx <= 0 or ry <= 0:
             return []
         chord = math.hypot(x2 - x1, y2 - y1)
@@ -1198,7 +1244,7 @@ if not used_direct_dxf and os.path.exists(svg_path):
             dtheta += 2.0 * math.pi
         if not large_arc and abs(dtheta) > math.pi + 1e-3:
             dtheta = dtheta - 2.0 * math.pi if dtheta > 0 else dtheta + 2.0 * math.pi
-        steps = max(6, min(num_segs, int(abs(dtheta) * 8) + 4))
+        steps = max(14, min(num_segs, int(abs(dtheta) * 12) + 6))
         segs = []
         px, py = x1, y1
         for s in range(1, steps + 1):
@@ -1459,7 +1505,7 @@ if lines_data:
         if len(kept) < len(arr_all):
             lines_data = []
             for row in kept:
-                lines_data.extend([round(float(row[0]), 1), round(float(row[1]), 1), round(float(row[2]), 1), round(float(row[3]), 1), int(row[4])])
+                lines_data.extend([round(float(row[0]), 3), round(float(row[1]), 3), round(float(row[2]), 3), round(float(row[3]), 3), int(row[4])])
 
         real_min_x = float(np.min(np.concatenate([kept[:, 0], kept[:, 2]])))
         real_max_x = float(np.max(np.concatenate([kept[:, 0], kept[:, 2]])))
@@ -1483,7 +1529,7 @@ if lines_data:
                 kept_t = tri_arr[t_mask]
                 triangles_data = []
                 for r in kept_t:
-                    triangles_data.extend([round(float(r[0]), 1), round(float(r[1]), 1), round(float(r[2]), 1), round(float(r[3]), 1), round(float(r[4]), 1), round(float(r[5]), 1), int(r[6])])
+                    triangles_data.extend([round(float(r[0]), 3), round(float(r[1]), 3), round(float(r[2]), 3), round(float(r[3]), 3), round(float(r[4]), 3), round(float(r[5]), 3), int(r[6])])
 
         texts_data = [
             t for t in texts_data

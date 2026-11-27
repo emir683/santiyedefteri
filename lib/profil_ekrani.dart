@@ -12,6 +12,9 @@ import 'widgets/floating_liquid_app_bar.dart';
 import 'tema_ayarlari.dart';
 import 'models/kullanici_saha_profili.dart';
 import 'widgets/saha_rol_secici_formu.dart';
+import 'widgets/qr_islemleri_widgets.dart';
+import 'join_team_page.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 class ProfilEkrani extends StatefulWidget {
   const ProfilEkrani({super.key});
@@ -545,6 +548,320 @@ class _ProfilEkraniState extends State<ProfilEkrani> {
     );
   }
 
+  Widget _buildKisiselSwitchAyarKarti({
+    required BuildContext context,
+    required bool isDark,
+    required String uid,
+    required Map<String, dynamic> userData,
+  }) {
+    final bool switchAktif = userData['kisiselSwitchAktif'] == true;
+    final String mevcutTeamId = (userData['teamId'] as String?)?.trim() ?? '';
+    final String ortakTeamId =
+        (userData['ortakTeamId'] as String?)?.trim().isNotEmpty == true
+            ? (userData['ortakTeamId'] as String).trim()
+            : (!mevcutTeamId.startsWith('personal_') ? mevcutTeamId : '');
+
+    return PanelGlassWidgets.buildCard(
+      context: context,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: _themePrimary.withValues(alpha: isDark ? 0.22 : 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  Icons.swap_horiz_rounded,
+                  color: _themePrimary,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Kişisel Hesabı da Kullan',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: isDark ? Colors.white : const Color(0xFF102A43),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Ana Menüde Kişisel ve Ekip arasında geçiş anahtarı göster',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark ? Colors.white70 : const Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Switch.adaptive(
+                value: switchAktif,
+                activeTrackColor: _themePrimary,
+                onChanged: (val) async {
+                  try {
+                    await FirestoreServisi(kullaniciId: uid)
+                        .kisiselSwitchTercihiKaydet(
+                      aktif: val,
+                      mevcutOrtakTeamId: ortakTeamId,
+                    );
+                    if (mounted && context.mounted) {
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            val
+                                ? 'Kişisel hesap geçiş anahtarı Ana Menüde açıldı.'
+                                : 'Kişisel hesap geçiş anahtarı kapatıldı.',
+                          ),
+                          backgroundColor: _themePrimary,
+                        ),
+                      );
+                    }
+                  } catch (e) {
+                    if (mounted && context.mounted) {
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        SnackBar(
+                          content: Text('Ayar güncellenemedi: $e'),
+                          backgroundColor: Colors.redAccent,
+                        ),
+                      );
+                    }
+                  }
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: _themePrimary.withValues(alpha: isDark ? 0.12 : 0.07),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: _themePrimary.withValues(alpha: 0.24),
+              ),
+            ),
+            child: Text(
+              '• Bu seçenek açıkken Ana Menüde “Kişisel” ve ekip adınız arasında tek dokunuşla geçiş yapabilirsiniz.\n'
+              '• Kişisel hesaba geçtiğinizde tüm sekmelerdeki (Puantaj, Şantiyeler, İşçiler, Finans) veriler kendi kişisel defterinize göre güncellenir.',
+              style: TextStyle(
+                fontSize: 11.8,
+                height: 1.38,
+                color: isDark ? Colors.white70 : const Color(0xFF334155),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProfilQrKarti({
+    required BuildContext context,
+    required bool isDark,
+    required String uid,
+    required String adSoyad,
+    required String username,
+  }) {
+    final profilLinki = QrBaglantiYardimcisi.profilLinkiUret(
+      uid: uid,
+      username: username,
+    );
+
+    return PanelGlassWidgets.buildCard(
+      context: context,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              GestureDetector(
+                onTap: () => _profilQrModalAc(
+                  context: context,
+                  adSoyad: adSoyad,
+                  username: username,
+                  profilLinki: profilLinki,
+                ),
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: _themePrimary.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: QrImageView(
+                    data: profilLinki,
+                    version: QrVersions.auto,
+                    size: 64,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Profil QR Kodum',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: isDark ? Colors.white : const Color(0xFF102A43),
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      username.isNotEmpty
+                          ? '@$username • Ekip veya işçi eklerken okutabilirsiniz.'
+                          : 'Diğer kullanıcılar QR kodunuzu okutarak profilinizi açabilir veya sizi işçi olarak ekleyebilir.',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.35,
+                        color: isDark ? Colors.white70 : const Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _profilQrModalAc(
+                    context: context,
+                    adSoyad: adSoyad,
+                    username: username,
+                    profilLinki: profilLinki,
+                  ),
+                  icon: Icon(Icons.qr_code_2_rounded, size: 17, color: _themePrimary),
+                  label: const Text(
+                    'QR Göster',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                    side: BorderSide(color: _themePrimary.withValues(alpha: 0.45)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => _qrOkutVeIsle(context),
+                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 17),
+                  label: const Text(
+                    'QR Okut',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _themePrimary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _profilQrModalAc({
+    required BuildContext context,
+    required String adSoyad,
+    required String username,
+    required String profilLinki,
+  }) {
+    final tag = username.isNotEmpty ? '@$username' : adSoyad;
+    QrKodGosterModal.goster(
+      context: context,
+      baslik: 'Kişisel Profil QR Kodunuz',
+      altBaslik: '$adSoyad${username.isNotEmpty ? ' ($tag)' : ''}',
+      qrVerisi: profilLinki,
+      paylasimMetni:
+          '🏗️ Şantiye Puantaj Defteri Profilim ($tag)\n\nProfilimi görüntülemek veya beni işçi olarak eklemek için bağlantıya dokunun:\n$profilLinki',
+      ikon: Icons.badge_rounded,
+      yonergeler: const [
+        'İşveren veya ekip yöneticisi İşçiler > Yeni İşçi Ekle > Kayıtlı İşçi > QR Okut bölümünden bu kodu okutarak sizi tek dokunuşla işçi olarak ekleyebilir.',
+        'Herhangi bir kullanıcı Profil > QR Okut bölümünden bu kodu okutarak profilinizi doğrudan açabilir.',
+        'İsterseniz bağlantıyı kopyalayıp WhatsApp üzerinden de paylaşabilirsiniz.',
+      ],
+    );
+  }
+
+  Future<void> _qrOkutVeIsle(BuildContext context) async {
+    final raw = await QrTarayiciEkrani.tara(
+      context,
+      baslik: 'Profil veya Ekip QR Okut',
+      altAciklama: 'Bir kullanıcının profil QR kodunu veya ekip davet QR kodunu okutun',
+      yonergeler: const [
+        'Profil QR kodu okutulduğunda kullanıcının profili anında açılır.',
+        'Ekip QR kodu okutulduğunda ekibe katılma ekranına yönlendirilirsiniz.',
+      ],
+    );
+    if (raw == null || !mounted || !context.mounted) return;
+
+    final sonuc = QrBaglantiYardimcisi.cozumle(raw);
+    if (sonuc.tur == QrIcerikTuru.profil) {
+      await KullaniciProfilOnizlemeSheet.goster(
+        context: context,
+        uid: sonuc.uid,
+        username: sonuc.username,
+      );
+    } else if (sonuc.tur == QrIcerikTuru.ekipDavet) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => JoinTeamPage(
+            ekipAdi: sonuc.ekipAdi ?? 'Ekip Daveti',
+            ekipId: sonuc.ekipId,
+            sifre: sonuc.sifre,
+          ),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('Geçerli bir Şantiye Puantaj Defteri QR kodu bulunamadı.'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+    }
+  }
+
   Widget _buildKayitliBilgiSatiri({
     required BuildContext context,
     required String baslik,
@@ -1024,7 +1341,19 @@ class _ProfilEkraniState extends State<ProfilEkrani> {
                       ),
                     ),
 
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
+
+                  // PROFİL QR KODU & QR OKUTMA KARTI
+                  if (user != null)
+                    _buildProfilQrKarti(
+                      context: context,
+                      isDark: isDark,
+                      uid: user.uid,
+                      adSoyad: adSoyad,
+                      username: mevcutKullaniciAdi,
+                    ),
+
+                  const SizedBox(height: 16),
 
                   // SEKME SEÇİCİ (HESAP BİLGİLERİ & MESLEKİ KİMLİK)
                   PanelGlassWidgets.buildCard(
@@ -1118,6 +1447,16 @@ class _ProfilEkraniState extends State<ProfilEkrani> {
 
                   // 1. SEKME: HESAP BİLGİLERİ & GÜVENLİK
                   if (_aktifSekme == 0) ...[
+                    // ÇİFT ÇALIŞMA ALANI (KİŞİSEL HESAP SWITCH) TİKİ & YÖNERGESİ
+                    if (user != null)
+                      _buildKisiselSwitchAyarKarti(
+                        context: context,
+                        isDark: isDark,
+                        uid: user.uid,
+                        userData: userData,
+                      ),
+                    if (user != null) const SizedBox(height: 14),
+
                     // SÜPER YÖNETİCİ BANNERI (Sadece emiryonetici1 veya Admin Görür)
                     if (userData['isAdmin'] == true ||
                         userData['role'] == 'super_admin' ||

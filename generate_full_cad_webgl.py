@@ -245,9 +245,9 @@ def add_line(x1, y1, x2, y2, color):
         return
     if abs(x1) > MAX_COORD_LIMIT or abs(y1) > MAX_COORD_LIMIT or abs(x2) > MAX_COORD_LIMIT or abs(y2) > MAX_COORD_LIMIT:
         return
-    if abs(x1 - x2) < 1e-3 and abs(y1 - y2) < 1e-3:
+    if abs(x1 - x2) < 1e-4 and abs(y1 - y2) < 1e-4:
         return
-    lines_data.extend([round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1), int(color)])
+    lines_data.extend([round(x1, 3), round(y1, 3), round(x2, 3), round(y2, 3), int(color)])
 
 def add_triangle(p1, p2, p3, color):
     if not (math.isfinite(p1[0]) and math.isfinite(p1[1]) and
@@ -257,9 +257,9 @@ def add_triangle(p1, p2, p3, color):
     if abs(p1[0]) > MAX_COORD_LIMIT or abs(p1[1]) > MAX_COORD_LIMIT:
         return
     triangles_data.extend([
-        round(p1[0], 1), round(p1[1], 1),
-        round(p2[0], 1), round(p2[1], 1),
-        round(p3[0], 1), round(p3[1], 1),
+        round(p1[0], 3), round(p1[1], 3),
+        round(p2[0], 3), round(p2[1], 3),
+        round(p3[0], 3), round(p3[1], 3),
         int(color)
     ])
 
@@ -296,7 +296,7 @@ def add_text(wx, wy, size, fill_or_int, raw_t, rot_deg=0.0):
         texts_data.append(item)
 
 # SVG Elliptical Arc (A/a) -> Çizgi Segmentleri
-def arc_to_segments(x1, y1, rx, ry, phi_deg, large_arc, sweep, x2, y2, num_segs=16):
+def arc_to_segments(x1, y1, rx, ry, phi_deg, large_arc, sweep, x2, y2, num_segs=28):
     if (abs(x1 - x2) < 1e-4 and abs(y1 - y2) < 1e-4) or rx <= 0 or ry <= 0:
         return []
     chord = math.hypot(x2 - x1, y2 - y1)
@@ -364,7 +364,7 @@ def arc_to_segments(x1, y1, rx, ry, phi_deg, large_arc, sweep, x2, y2, num_segs=
         else:
             dtheta += 2.0 * math.pi
 
-    steps = max(6, min(num_segs, int(abs(dtheta) * 8) + 4))
+    steps = max(14, min(num_segs, int(abs(dtheta) * 12) + 6))
     segs = []
     px, py = x1, y1
     for s in range(1, steps + 1):
@@ -964,7 +964,7 @@ if lines_data:
             print(f"Filtered {len(arr_all) - len(kept)} extreme outlier line segments.")
             lines_data = []
             for row in kept:
-                lines_data.extend([round(float(row[0]), 1), round(float(row[1]), 1), round(float(row[2]), 1), round(float(row[3]), 1), int(row[4])])
+                lines_data.extend([round(float(row[0]), 3), round(float(row[1]), 3), round(float(row[2]), 3), round(float(row[3]), 3), int(row[4])])
 
         real_min_x = float(np.min(np.concatenate([kept[:, 0], kept[:, 2]])))
         real_max_x = float(np.max(np.concatenate([kept[:, 0], kept[:, 2]])))
@@ -989,7 +989,7 @@ if lines_data:
                 kept_t = tri_arr[t_mask]
                 triangles_data = []
                 for r in kept_t:
-                    triangles_data.extend([round(float(r[0]), 1), round(float(r[1]), 1), round(float(r[2]), 1), round(float(r[3]), 1), round(float(r[4]), 1), round(float(r[5]), 1), int(r[6])])
+                    triangles_data.extend([round(float(r[0]), 3), round(float(r[1]), 3), round(float(r[2]), 3), round(float(r[3]), 3), round(float(r[4]), 3), round(float(r[5]), 3), int(r[6])])
 
         texts_data = [
             t for t in texts_data

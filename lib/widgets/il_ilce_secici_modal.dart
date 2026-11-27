@@ -443,7 +443,7 @@ class _IlIlceSeciciModalState extends State<IlIlceSeciciModal> {
                                           fontWeight: FontWeight.bold,
                                           color:
                                               isTopCity
-                                                  ? const Color(0xFF14B8A6)
+                                                  ? AppTheme.primary(context, listen: false)
                                                   : Colors.grey,
                                         ),
                                       ),
@@ -590,7 +590,7 @@ class _IlIlceSeciciModalState extends State<IlIlceSeciciModal> {
                                         Icons.pin_drop_outlined,
                                         color:
                                             seciliMi
-                                                ? const Color(0xFF14B8A6)
+                                                ? AppTheme.primary(context, listen: false)
                                                 : Colors.grey,
                                         size: 18,
                                       ),

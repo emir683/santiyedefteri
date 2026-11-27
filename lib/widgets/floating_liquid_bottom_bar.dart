@@ -17,8 +17,8 @@ class FloatingLiquidBottomBar extends StatelessWidget {
   final bool finansalErisim;
   final ValueChanged<int> onSelected;
 
-  static const List<int> _visualToPageIndex = [1, 2, 0, 3, 4];
-  static const List<int> _pageToVisualIndex = [2, 0, 1, 3, 4];
+  static const List<int> _visualToPageIndex = [2, 1, 0, 3, 4];
+  static const List<int> _pageToVisualIndex = [2, 1, 0, 3, 4];
   static const Duration _slideDuration = Duration(milliseconds: 320);
   static const Duration _itemDuration = Duration(milliseconds: 260);
   static const Curve _slideCurve = Curves.easeOutCubic;
@@ -197,18 +197,18 @@ class FloatingLiquidBottomBar extends StatelessWidget {
   List<_NavItemData> _buildItems(bool finansalErisim) {
     return [
       const _NavItemData(
-        label: 'Şantiye',
-        icon: Icons.apartment_rounded,
-        selectedIcon: Icons.apartment_rounded,
-        lucideData: SahaLucideIkonSeti.building2,
-        color: Color(0xFF0F766E),
-      ),
-      const _NavItemData(
         label: 'Pazar',
         icon: Icons.storefront_rounded,
         selectedIcon: Icons.storefront_rounded,
         lucideData: SahaLucideIkonSeti.store,
         color: Color(0xFF0E7490),
+      ),
+      const _NavItemData(
+        label: 'Şantiye',
+        icon: Icons.apartment_rounded,
+        selectedIcon: Icons.apartment_rounded,
+        lucideData: SahaLucideIkonSeti.building2,
+        color: Color(0xFF0F766E),
       ),
       const _NavItemData(
         label: 'Merkez',
