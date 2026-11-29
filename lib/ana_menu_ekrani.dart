@@ -4144,9 +4144,9 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
       }
     }
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
         color:
             isTransparent
                 ? (isDark
@@ -4155,35 +4155,38 @@ class _AnaMenuEkraniState extends State<AnaMenuEkrani> {
                 : (isDark
                     ? const Color(0xFF2C2C2E)
                     : Colors.white.withValues(alpha: 0.85)),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color:
-              isDark
-                  ? Colors.white.withValues(alpha: 0.15)
-                  : Colors.white.withValues(alpha: 0.70),
-          width: 0.9,
-        ),
-      ),
-      child: ListTile(
-        leading: SahaAnimasyonluIkon(
-          icon: icon,
-          color: iconColor,
-          size: 22,
-        ),
-        title: Text(
-          title,
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 14,
-            color: textColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color:
+                isDark
+                    ? Colors.white.withValues(alpha: 0.15)
+                    : Colors.white.withValues(alpha: 0.70),
+            width: 0.9,
           ),
         ),
-        onTap: onTap,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        trailing: Icon(
-          Icons.chevron_right,
-          size: 18,
-          color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          leading: SahaAnimasyonluIkon(
+            icon: icon,
+            color: iconColor,
+            size: 22,
+          ),
+          title: Text(
+            title,
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 14,
+              color: textColor,
+            ),
+          ),
+          onTap: onTap,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          trailing: Icon(
+            Icons.chevron_right,
+            size: 18,
+            color: isDark ? Colors.white38 : const Color(0xFF94A3B8),
+          ),
         ),
       ),
     );

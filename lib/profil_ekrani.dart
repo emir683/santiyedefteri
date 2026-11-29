@@ -227,6 +227,9 @@ class _ProfilEkraniState extends State<ProfilEkrani> {
     bool sifreGerekiyor = hasPassword;
     final parolaController = TextEditingController();
 
+    final rootNav = Navigator.of(context, rootNavigator: true);
+    final messenger = ScaffoldMessenger.of(context);
+
     showGeneralDialog(
       context: context,
       barrierDismissible: true,
@@ -236,7 +239,7 @@ class _ProfilEkraniState extends State<ProfilEkrani> {
       transitionBuilder: AnimasyonluDialog.gecisYapici,
       pageBuilder: (ctx, anim1, anim2) {
         return StatefulBuilder(
-          builder: (context, setDialogState) => Stack(
+          builder: (dialogCtx, setDialogState) => Stack(
             children: [
               BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
@@ -338,7 +341,6 @@ class _ProfilEkraniState extends State<ProfilEkrani> {
                               Expanded(
                                 child: TextButton(
                                   onPressed: () {
-                                    parolaController.dispose();
                                     Navigator.pop(ctx);
                                   },
                                   child: const Text(
@@ -387,15 +389,13 @@ class _ProfilEkraniState extends State<ProfilEkrani> {
                                                   ? girilenSifre
                                                   : null,
                                             );
-                                            parolaController.dispose();
-                                            if (!ctx.mounted) return;
-                                            Navigator.pop(ctx);
-                                            if (!mounted || !context.mounted) return;
-                                            Navigator.of(
-                                              context,
-                                              rootNavigator: true,
-                                            ).popUntil((route) => route.isFirst);
-                                            ScaffoldMessenger.of(context).showSnackBar(
+                                            if (ctx.mounted) {
+                                              Navigator.pop(ctx);
+                                            }
+                                            rootNav.popUntil(
+                                              (route) => route.isFirst,
+                                            );
+                                            messenger.showSnackBar(
                                               const SnackBar(
                                                 content: Text(
                                                   "Hesabınız ve verileriniz başarıyla silindi.",
@@ -443,10 +443,10 @@ class _ProfilEkraniState extends State<ProfilEkrani> {
           ),
         );
       },
-    );
+    ).whenComplete(() {
+      Future.delayed(const Duration(milliseconds: 350), parolaController.dispose);
+    });
   }
-
-  // --- 2. KULLANICI ADI İÇİN ODAK MODU (FOCUS MODE) ---
   Widget _buildFocusInput(BuildContext context, TextEditingController controller, String label, IconData icon) {
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
 
