@@ -14,6 +14,7 @@ class HomeWidgetService {
     'HizliAraclarWidgetProvider',
     'GunlukRaporWidgetProvider',
     'AySonuWidgetProvider',
+    'CadWidgetProvider',
   ];
 
   static const List<String> _iosWidgetKinds = [
@@ -21,6 +22,7 @@ class HomeWidgetService {
     'HizliAraclarWidget',
     'GunlukRaporWidget',
     'AySonuWidget',
+    'CadWidget',
   ];
 
   static bool _iosGroupInitialized = false;

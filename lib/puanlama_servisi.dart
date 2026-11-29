@@ -114,7 +114,6 @@ class PuanlamaServisi {
     if (!kIsWeb && Platform.isIOS) {
       final appStoreUri = Uri.parse('itms-apps://itunes.apple.com/app/id6741753947?action=write-review');
       final webAppStoreUri = Uri.parse('https://apps.apple.com/app/santiye-puantaj-defteri/id6741753947');
-      final testflightUri = Uri.parse('itms-beta://');
       try {
         if (await canLaunchUrl(appStoreUri)) {
           await launchUrl(appStoreUri, mode: LaunchMode.externalApplication);
@@ -122,10 +121,6 @@ class PuanlamaServisi {
         }
         if (await canLaunchUrl(webAppStoreUri)) {
           await launchUrl(webAppStoreUri, mode: LaunchMode.externalApplication);
-          return;
-        }
-        if (await canLaunchUrl(testflightUri)) {
-          await launchUrl(testflightUri, mode: LaunchMode.externalApplication);
           return;
         }
       } catch (e) {

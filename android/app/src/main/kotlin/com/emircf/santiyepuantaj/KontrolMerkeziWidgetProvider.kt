@@ -91,7 +91,7 @@ class KontrolMerkeziWidgetProvider : AppWidgetProvider() {
             val dailyIntent = createWidgetDeepLinkIntent(context, "/quick-report", 20260401)
             val monthIntent = createWidgetDeepLinkIntent(context, "/month-summary", 20260402)
             val workersIntent = createWidgetDeepLinkIntent(context, "/workers", 20260403)
-            val sitesIntent = createWidgetDeepLinkIntent(context, "/sites", 20260404)
+            val cadIntent = createWidgetDeepLinkIntent(context, "/cad", 20260405)
 
             val views = RemoteViews(context.packageName, R.layout.kontrol_merkezi_widget).apply {
                 setTextViewText(R.id.widgetTeamName, teamName)
@@ -103,9 +103,9 @@ class KontrolMerkeziWidgetProvider : AppWidgetProvider() {
                 setTextViewText(R.id.widgetExpenseValue, expenseTotal)
                 setOnClickPendingIntent(R.id.widgetRoot, monthIntent)
                 setOnClickPendingIntent(R.id.widgetQuickReportButton, dailyIntent)
+                setOnClickPendingIntent(R.id.widgetCadButton, cadIntent)
                 setOnClickPendingIntent(R.id.widgetMonthButton, monthIntent)
                 setOnClickPendingIntent(R.id.widgetWorkersButton, workersIntent)
-                setOnClickPendingIntent(R.id.widgetSitesButton, sitesIntent)
             }
 
             appWidgetManager.updateAppWidget(appWidgetId, views)

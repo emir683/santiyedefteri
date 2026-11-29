@@ -34,7 +34,7 @@ struct SantiyeWidgetData {
     static let placeholder = SantiyeWidgetData(
         teamName: "Şantiye Puantaj Defteri",
         monthLabel: "Kasım 2026",
-        todayLabel: "27 Kasım Cuma",
+        todayLabel: "28 Kasım Cumartesi",
         reportDays: 18,
         workerCount: 24,
         siteCount: 3,
@@ -47,21 +47,9 @@ struct SantiyeWidgetData {
     var primaryColor: Color { Color(hex: primaryHex) }
     var secondaryColor: Color { Color(hex: secondaryHex) }
 
-    var dynamicAccentGradient: LinearGradient {
+    var accentGradient: LinearGradient {
         LinearGradient(
-            colors: [primaryColor, secondaryColor],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
-    var dynamicBgGradient: LinearGradient {
-        LinearGradient(
-            colors: [
-                Color(red: 0.03, green: 0.07, blue: 0.10),
-                primaryColor.opacity(0.45),
-                Color(red: 0.03, green: 0.06, blue: 0.09)
-            ],
+            colors: [secondaryColor, primaryColor],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -101,92 +89,156 @@ struct SantiyeProvider: TimelineProvider {
     }
 }
 
-// MARK: - Liquid Glass Shared Palette & Components
+// MARK: - Obsidian Liquid Glass Design System (Matches GlassPageSurface + GlassSectionCard)
 
-private enum SantiyeGlassStyle {
-    static let bgGradient = LinearGradient(
-        colors: [
-            Color(red: 0.03, green: 0.11, blue: 0.14),
-            Color(red: 0.05, green: 0.20, blue: 0.24),
-            Color(red: 0.04, green: 0.12, blue: 0.16)
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
-
-    static let accentGradient = LinearGradient(
-        colors: [
-            Color(red: 0.06, green: 0.49, blue: 0.53),
-            Color(red: 0.08, green: 0.72, blue: 0.65)
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-    )
-
-    static let mintText = Color(red: 0.56, green: 0.90, blue: 0.86)
-    static let chipFill = Color.white.opacity(0.08)
-    static let chipStroke = Color.white.opacity(0.16)
-}
-
-private struct GlassBadge: View {
-    let title: String
+private struct ObsidianLiquidCanvas: View {
+    let primary: Color
+    let secondary: Color
 
     var body: some View {
-        Text(title)
-            .font(.system(size: 9.5, weight: .heavy))
-            .tracking(0.5)
-            .foregroundColor(Color(red: 0.73, green: 1.0, blue: 0.97))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3.5)
-            .background(Color.white.opacity(0.11))
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 0.8))
+        ZStack {
+            // 1. Pure Obsidian Base
+            LinearGradient(
+                colors: [
+                    Color(red: 0.02, green: 0.03, blue: 0.05),
+                    Color(red: 0.04, green: 0.06, blue: 0.09)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            // 2. Ambient Theme Glow Orb (top-right, matching GlassPageSurface)
+            RadialGradient(
+                colors: [
+                    primary.opacity(0.32),
+                    secondary.opacity(0.10),
+                    Color.clear
+                ],
+                center: .topTrailing,
+                startRadius: 6,
+                endRadius: 170
+            )
+
+            // 3. Subtle Bottom-Left Secondary Glow
+            RadialGradient(
+                colors: [
+                    secondary.opacity(0.14),
+                    Color.clear
+                ],
+                center: .bottomLeading,
+                startRadius: 4,
+                endRadius: 120
+            )
+        }
     }
 }
 
-private struct GlassMetricTile: View {
-    let title: String
-    let value: String
-    var largeValue: Bool = true
+private struct SpecularGlassBox<Content: View>: View {
+    var radius: CGFloat = 14
+    var highlighted: Bool = false
+    var accentGradient: LinearGradient? = nil
+    @ViewBuilder let content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        content()
+            .background(
+                Group {
+                    if highlighted, let grad = accentGradient {
+                        grad
+                    } else {
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.09),
+                                Color.white.opacity(0.04)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    }
+                }
+            )
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(highlighted ? 0.36 : 0.22),
+                                Color.white.opacity(0.05)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.85
+                    )
+            )
+    }
+}
+
+private struct LiquidPillBadge: View {
+    let title: String
+    let dotColor: Color
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(dotColor)
+                .frame(width: 5.5, height: 5.5)
             Text(title)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundColor(SantiyeGlassStyle.mintText)
-                .lineLimit(1)
-            Text(value)
-                .font(.system(size: largeValue ? 18 : 14, weight: .heavy))
-                .foregroundColor(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .font(.system(size: 9, weight: .heavy))
+                .tracking(0.6)
+                .foregroundColor(.white.opacity(0.88))
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
-        .background(SantiyeGlassStyle.chipFill)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(SantiyeGlassStyle.chipStroke, lineWidth: 0.8)
-        )
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3.5)
+        .background(Color.white.opacity(0.09))
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 0.7))
+    }
+}
+
+private struct GlassKpiTile: View {
+    let label: String
+    let value: String
+    let tint: Color
+    var large: Bool = true
+
+    var body: some View {
+        SpecularGlassBox(radius: 13) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(label)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.58))
+                    .lineLimit(1)
+                Text(value)
+                    .font(.system(size: large ? 18 : 13.5, weight: .heavy))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+        }
     }
 }
 
 private extension View {
     @ViewBuilder
-    func santiyeWidgetContainerBackground(_ gradient: LinearGradient = SantiyeGlassStyle.bgGradient) -> some View {
+    func obsidianLiquidBackground(data: SantiyeWidgetData) -> some View {
         if #available(iOSApplicationExtension 17.0, *) {
             self.containerBackground(for: .widget) {
-                gradient
+                ObsidianLiquidCanvas(primary: data.primaryColor, secondary: data.secondaryColor)
             }
         } else {
-            self.background(gradient)
+            self.background(
+                ObsidianLiquidCanvas(primary: data.primaryColor, secondary: data.secondaryColor)
+            )
         }
     }
 }
 
-// MARK: - 1. Hızlı Araçlar Widget (Medium)
+// MARK: - 1. Hızlı Araçlar Widget (Medium — Rapor, CAD, Ay Sonu, İşçiler)
 
 struct HizliAraclarWidget: Widget {
     let kind: String = "HizliAraclarWidget"
@@ -196,7 +248,7 @@ struct HizliAraclarWidget: Widget {
             HizliAraclarView(entry: entry)
         }
         .configurationDisplayName("Hızlı Araçlar")
-        .description("Günlük rapor, ay sonu, işçiler ve şantiyelere tek dokunuşla ulaşın.")
+        .description("Günlük rapor, CAD çizim, ay sonu ve işçilere tek dokunuşla ulaşın.")
         .supportedFamilies([.systemMedium])
     }
 }
@@ -205,75 +257,68 @@ private struct HizliAraclarView: View {
     let entry: SantiyeEntry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 11) {
             HStack {
-                GlassBadge(title: "HIZLI ARAÇLAR")
+                LiquidPillBadge(title: "HIZLI ARAÇLAR", dotColor: entry.data.secondaryColor)
                 Spacer()
                 Text(entry.data.teamName)
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(SantiyeGlassStyle.mintText)
+                    .foregroundColor(.white.opacity(0.65))
                     .lineLimit(1)
             }
 
             HStack(spacing: 8) {
-                quickLinkTile(
+                toolTile(
                     url: "santiyeapp://widget/quick-report",
-                    icon: "plus.circle.fill",
-                    title: "Rapor Gir",
+                    icon: "doc.badge.plus",
+                    title: "Rapor",
                     highlighted: true
                 )
-                quickLinkTile(
+                toolTile(
+                    url: "santiyeapp://widget/cad",
+                    icon: "ruler.fill",
+                    title: "CAD",
+                    highlighted: false
+                )
+                toolTile(
                     url: "santiyeapp://widget/month-summary",
-                    icon: "turkishlirasign.circle.fill",
+                    icon: "chart.bar.fill",
                     title: "Ay Sonu",
                     highlighted: false
                 )
-                quickLinkTile(
+                toolTile(
                     url: "santiyeapp://widget/workers",
                     icon: "person.3.fill",
-                    title: "İşçiler (\(entry.data.workerCount))",
-                    highlighted: false
-                )
-                quickLinkTile(
-                    url: "santiyeapp://widget/sites",
-                    icon: "building.2.fill",
-                    title: "Şantiye (\(entry.data.siteCount))",
+                    title: entry.data.workerCount > 0 ? "İşçi (\(entry.data.workerCount))" : "İşçiler",
                     highlighted: false
                 )
             }
         }
         .padding(14)
-        .santiyeWidgetContainerBackground(entry.data.dynamicBgGradient)
+        .obsidianLiquidBackground(data: entry.data)
     }
 
-    private func quickLinkTile(url: String, icon: String, title: String, highlighted: Bool) -> some View {
+    private func toolTile(url: String, icon: String, title: String, highlighted: Bool) -> some View {
         Link(destination: URL(string: url)!) {
-            VStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundColor(highlighted ? .white : SantiyeGlassStyle.mintText)
-                Text(title)
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+            SpecularGlassBox(
+                radius: 14,
+                highlighted: highlighted,
+                accentGradient: entry.data.accentGradient
+            ) {
+                VStack(spacing: 6) {
+                    Image(systemName: icon)
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundColor(highlighted ? .white : entry.data.secondaryColor)
+                    Text(title)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.vertical, 10)
+                .padding(.horizontal, 4)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.vertical, 10)
-            .padding(.horizontal, 4)
-            .background(
-                highlighted
-                    ? AnyShapeStyle(SantiyeGlassStyle.accentGradient)
-                    : AnyShapeStyle(SantiyeGlassStyle.chipFill)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .stroke(
-                        highlighted ? Color.white.opacity(0.28) : SantiyeGlassStyle.chipStroke,
-                        lineWidth: 0.8
-                    )
-            )
         }
     }
 }
@@ -298,43 +343,105 @@ private struct GunlukRaporView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            GlassBadge(title: "GÜNLÜK RAPOR")
+            LiquidPillBadge(title: "GÜNLÜK RAPOR", dotColor: entry.data.secondaryColor)
 
             Spacer(minLength: 2)
 
             Text(entry.data.todayLabel)
-                .font(.system(size: 16, weight: .heavy))
+                .font(.system(size: 15.5, weight: .heavy))
                 .foregroundColor(.white)
                 .lineLimit(2)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.82)
 
             Text("\(entry.data.siteCount) şantiye • \(entry.data.workerCount) personel")
                 .font(.system(size: 10.5, weight: .semibold))
-                .foregroundColor(SantiyeGlassStyle.mintText)
+                .foregroundColor(.white.opacity(0.62))
                 .lineLimit(1)
 
             Spacer(minLength: 4)
 
-            HStack(spacing: 5) {
-                Image(systemName: "plus.circle.fill")
-                    .font(.system(size: 13, weight: .bold))
-                Text("Hemen Rapor Gir")
-                    .font(.system(size: 11.5, weight: .heavy))
-                    .lineLimit(1)
+            SpecularGlassBox(radius: 12, highlighted: true, accentGradient: entry.data.accentGradient) {
+                HStack(spacing: 5) {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 12.5, weight: .bold))
+                    Text("Hemen Rapor Gir")
+                        .font(.system(size: 11, weight: .heavy))
+                        .lineLimit(1)
+                }
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
             }
-            .foregroundColor(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
-            .background(SantiyeGlassStyle.accentGradient)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .padding(14)
         .widgetURL(URL(string: "santiyeapp://widget/quick-report"))
-        .santiyeWidgetContainerBackground(entry.data.dynamicBgGradient)
+        .obsidianLiquidBackground(data: entry.data)
     }
 }
 
-// MARK: - 3. Ay Sonu Raporu Widget (Medium)
+// MARK: - 3. CAD / DWG Çizim Widget (Small & Medium)
+
+struct CadWidget: Widget {
+    let kind: String = "CadWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: SantiyeProvider()) { entry in
+            CadWidgetView(entry: entry)
+        }
+        .configurationDisplayName("CAD / DWG Çizim")
+        .description("DWG projelerini açın, katman ve ölçü kontrolü yapın.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+private struct CadWidgetView: View {
+    let entry: SantiyeEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                LiquidPillBadge(title: "CAD / DWG", dotColor: entry.data.secondaryColor)
+                Spacer()
+                Image(systemName: "square.3.layers.3d")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(entry.data.secondaryColor)
+            }
+
+            Spacer(minLength: 2)
+
+            Text("Proje Çiz & İncele")
+                .font(.system(size: 15, weight: .heavy))
+                .foregroundColor(.white)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+
+            Text("DWG aç, katman ve ölçü kontrol et")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundColor(.white.opacity(0.60))
+                .lineLimit(1)
+
+            Spacer(minLength: 4)
+
+            SpecularGlassBox(radius: 12, highlighted: true, accentGradient: entry.data.accentGradient) {
+                HStack(spacing: 5) {
+                    Image(systemName: "ruler.fill")
+                        .font(.system(size: 12, weight: .bold))
+                    Text("CAD Ekranını Aç")
+                        .font(.system(size: 11, weight: .heavy))
+                        .lineLimit(1)
+                }
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+            }
+        }
+        .padding(14)
+        .widgetURL(URL(string: "santiyeapp://widget/cad"))
+        .obsidianLiquidBackground(data: entry.data)
+    }
+}
+
+// MARK: - 4. Ay Sonu Raporu Widget (Medium)
 
 struct AySonuWidget: Widget {
     let kind: String = "AySonuWidget"
@@ -355,49 +462,51 @@ private struct AySonuView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                GlassBadge(title: "AY SONU RAPORU")
+                LiquidPillBadge(title: "AY SONU RAPORU", dotColor: entry.data.secondaryColor)
                 Spacer()
                 Text(entry.data.monthLabel)
-                    .font(.system(size: 13, weight: .heavy))
+                    .font(.system(size: 12.5, weight: .heavy))
                     .foregroundColor(.white)
                     .lineLimit(1)
             }
 
             HStack(spacing: 8) {
-                GlassMetricTile(
-                    title: "Toplam Ödeme",
+                GlassKpiTile(
+                    label: "Toplam Ödeme",
                     value: entry.data.paymentTotal,
-                    largeValue: false
+                    tint: entry.data.secondaryColor,
+                    large: false
                 )
-                GlassMetricTile(
-                    title: "Toplam Masraf",
+                GlassKpiTile(
+                    label: "Toplam Masraf",
                     value: entry.data.expenseTotal,
-                    largeValue: false
+                    tint: entry.data.secondaryColor,
+                    large: false
                 )
             }
 
-            HStack {
-                Text("\(entry.data.reportDays) gün • \(entry.data.workerCount) personel • \(entry.data.siteCount) şantiye")
-                    .font(.system(size: 10.5, weight: .bold))
-                    .foregroundColor(.white.opacity(0.88))
-                    .lineLimit(1)
-                Spacer()
-                Text("Detay ›")
-                    .font(.system(size: 10.5, weight: .heavy))
-                    .foregroundColor(SantiyeGlassStyle.mintText)
+            SpecularGlassBox(radius: 11) {
+                HStack {
+                    Text("\(entry.data.reportDays) gün • \(entry.data.workerCount) personel • \(entry.data.siteCount) şantiye")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundColor(.white.opacity(0.84))
+                        .lineLimit(1)
+                    Spacer()
+                    Text("Detay ›")
+                        .font(.system(size: 10.5, weight: .heavy))
+                        .foregroundColor(entry.data.secondaryColor)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(Color.white.opacity(0.07))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .padding(14)
         .widgetURL(URL(string: "santiyeapp://widget/month-summary"))
-        .santiyeWidgetContainerBackground(entry.data.dynamicBgGradient)
+        .obsidianLiquidBackground(data: entry.data)
     }
 }
 
-// MARK: - 4. Kontrol Merkezi — Hepsi Bir Arada Widget (Large)
+// MARK: - 5. Kontrol Merkezi — Hepsi Bir Arada Widget (Large)
 
 struct KontrolMerkeziWidget: Widget {
     let kind: String = "KontrolMerkeziWidget"
@@ -407,7 +516,7 @@ struct KontrolMerkeziWidget: Widget {
             KontrolMerkeziView(entry: entry)
         }
         .configurationDisplayName("Kontrol Merkezi (Tümü)")
-        .description("Ay sonu özeti, günlük rapor ve hızlı araçlar tek ekranda.")
+        .description("Ay sonu özeti, günlük rapor, CAD ve hızlı araçlar tek ekranda.")
         .supportedFamilies([.systemLarge])
     }
 }
@@ -418,75 +527,76 @@ private struct KontrolMerkeziView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                GlassBadge(title: "KONTROL MERKEZİ")
+                LiquidPillBadge(title: "KONTROL MERKEZİ", dotColor: entry.data.secondaryColor)
                 Spacer()
                 Text(entry.data.todayLabel)
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(SantiyeGlassStyle.mintText)
+                    .foregroundColor(.white.opacity(0.65))
                     .lineLimit(1)
             }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.data.teamName)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(SantiyeGlassStyle.mintText)
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundColor(entry.data.secondaryColor)
                     .lineLimit(1)
                 Text(entry.data.monthLabel)
-                    .font(.system(size: 22, weight: .heavy))
+                    .font(.system(size: 21, weight: .heavy))
                     .foregroundColor(.white)
                     .lineLimit(1)
             }
 
             HStack(spacing: 8) {
-                GlassMetricTile(title: "Rapor Günü", value: "\(entry.data.reportDays)")
-                GlassMetricTile(title: "Personel / Şantiye", value: "\(entry.data.workerCount) / \(entry.data.siteCount)")
+                GlassKpiTile(label: "Rapor Günü", value: "\(entry.data.reportDays)", tint: entry.data.secondaryColor)
+                GlassKpiTile(label: "Personel / Şantiye", value: "\(entry.data.workerCount) / \(entry.data.siteCount)", tint: entry.data.secondaryColor)
             }
 
             HStack(spacing: 8) {
-                GlassMetricTile(title: "Ay Ödemesi", value: entry.data.paymentTotal, largeValue: false)
-                GlassMetricTile(title: "Ay Masrafı", value: entry.data.expenseTotal, largeValue: false)
+                GlassKpiTile(label: "Ay Ödemesi", value: entry.data.paymentTotal, tint: entry.data.secondaryColor, large: false)
+                GlassKpiTile(label: "Ay Masrafı", value: entry.data.expenseTotal, tint: entry.data.secondaryColor, large: false)
             }
 
             Spacer(minLength: 4)
 
             HStack(spacing: 6) {
                 Link(destination: URL(string: "santiyeapp://widget/quick-report")!) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 12, weight: .bold))
-                        Text("Rapor Gir")
-                            .font(.system(size: 11, weight: .heavy))
+                    SpecularGlassBox(radius: 12, highlighted: true, accentGradient: entry.data.accentGradient) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.system(size: 12, weight: .bold))
+                            Text("Rapor")
+                                .font(.system(size: 11, weight: .heavy))
+                        }
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
                     }
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(SantiyeGlassStyle.accentGradient)
-                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                 }
 
-                compactLink(url: "santiyeapp://widget/month-summary", label: "Ay Sonu")
-                compactLink(url: "santiyeapp://widget/workers", label: "İşçiler")
-                compactLink(url: "santiyeapp://widget/sites", label: "Şantiye")
+                compactLink(url: "santiyeapp://widget/cad", icon: "ruler.fill", label: "CAD")
+                compactLink(url: "santiyeapp://widget/month-summary", icon: "chart.bar.fill", label: "Ay Sonu")
+                compactLink(url: "santiyeapp://widget/workers", icon: "person.3.fill", label: "İşçi")
             }
         }
         .padding(16)
-        .santiyeWidgetContainerBackground(entry.data.dynamicBgGradient)
+        .obsidianLiquidBackground(data: entry.data)
     }
 
-    private func compactLink(url: String, label: String) -> some View {
+    private func compactLink(url: String, icon: String, label: String) -> some View {
         Link(destination: URL(string: url)!) {
-            Text(label)
-                .font(.system(size: 10.5, weight: .bold))
-                .foregroundColor(.white)
-                .lineLimit(1)
-                .padding(.horizontal, 10)
+            SpecularGlassBox(radius: 12) {
+                HStack(spacing: 4) {
+                    Image(systemName: icon)
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundColor(entry.data.secondaryColor)
+                    Text(label)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 9)
                 .padding(.vertical, 10)
-                .background(SantiyeGlassStyle.chipFill)
-                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .stroke(SantiyeGlassStyle.chipStroke, lineWidth: 0.8)
-                )
+            }
         }
     }
 }

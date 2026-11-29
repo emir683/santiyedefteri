@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../auth_gate.dart';
+import '../tema_ayarlari.dart';
 
 /// Sistem temasına (iOS & Android Koyu/Açık Mod) birebir uyumlu, 120 FPS akıcı açılış animasyonu:
-/// Native LaunchScreen / SplashScreen ile sıfır renk sıçraması yaparak devralır,
-/// yumuşak bir nefes alma + parıltı halkası ve sinematik genleşme ile uygulamayı açar.
+/// Tüm hareketler GPU compositor katmanında (ScaleTransition / FadeTransition + RepaintBoundary)
+/// çalışır; arka plan animasyonları açılış bitene kadar TickerMode ile duraklatılır.
 class AcilisAnimasyonEkrani extends StatefulWidget {
   final VoidCallback? onAnimationComplete;
   final Duration duration;
@@ -12,7 +13,7 @@ class AcilisAnimasyonEkrani extends StatefulWidget {
   const AcilisAnimasyonEkrani({
     super.key,
     this.onAnimationComplete,
-    this.duration = const Duration(milliseconds: 1180),
+    this.duration = const Duration(milliseconds: 1050),
   });
 
   @override
@@ -28,6 +29,8 @@ class _AcilisAnimasyonEkraniState extends State<AcilisAnimasyonEkrani>
   late final Animation<double> _glowOpacityAnimation;
   late final Animation<double> _titleOpacityAnimation;
 
+  bool _started = false;
+
   @override
   void initState() {
     super.initState();
@@ -38,51 +41,51 @@ class _AcilisAnimasyonEkraniState extends State<AcilisAnimasyonEkrani>
     );
 
     // 0.00 - 0.14: Native splash'ten kesintisiz devralma
-    // 0.14 - 0.44: Yumuşak toparlanma ve hafif büyüme (1.0 -> 1.06 -> 0.88)
-    // 0.44 - 1.00: Sinematik genleşme ile ana ekrana geçiş
+    // 0.14 - 0.50: Yumuşak nefes alma (1.0 -> 1.07 -> 0.94)
+    // 0.50 - 1.00: GPU dostu pürüzsüz genleşme (0.94 -> 2.85) + erime
     _scaleAnimation = TweenSequence<double>([
       TweenSequenceItem(
         tween: ConstantTween<double>(1.0),
-        weight: 12,
+        weight: 14,
       ),
       TweenSequenceItem(
-        tween: Tween<double>(begin: 1.0, end: 1.06)
+        tween: Tween<double>(begin: 1.0, end: 1.07)
             .chain(CurveTween(curve: Curves.easeOutCubic)),
-        weight: 16,
+        weight: 18,
       ),
       TweenSequenceItem(
-        tween: Tween<double>(begin: 1.06, end: 0.88)
+        tween: Tween<double>(begin: 1.07, end: 0.94)
             .chain(CurveTween(curve: Curves.easeInOutCubic)),
-        weight: 22,
+        weight: 18,
       ),
       TweenSequenceItem(
-        tween: Tween<double>(begin: 0.88, end: 11.5)
-            .chain(CurveTween(curve: Curves.easeInExpo)),
+        tween: Tween<double>(begin: 0.94, end: 2.85)
+            .chain(CurveTween(curve: Curves.easeInOutCubicEmphasized)),
         weight: 50,
       ),
     ]).animate(_controller);
 
-    _glowScaleAnimation = Tween<double>(begin: 0.72, end: 1.85).animate(
+    _glowScaleAnimation = Tween<double>(begin: 0.78, end: 1.65).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.08, 0.72, curve: Curves.easeOutCubic),
+        curve: const Interval(0.08, 0.74, curve: Curves.easeOutCubic),
       ),
     );
 
     _glowOpacityAnimation = TweenSequence<double>([
       TweenSequenceItem(
-        tween: Tween<double>(begin: 0.0, end: 0.55)
+        tween: Tween<double>(begin: 0.0, end: 0.48)
             .chain(CurveTween(curve: Curves.easeOut)),
-        weight: 32,
+        weight: 34,
       ),
       TweenSequenceItem(
-        tween: Tween<double>(begin: 0.55, end: 0.0)
+        tween: Tween<double>(begin: 0.48, end: 0.0)
             .chain(CurveTween(curve: Curves.easeIn)),
         weight: 42,
       ),
       TweenSequenceItem(
         tween: ConstantTween<double>(0.0),
-        weight: 26,
+        weight: 24,
       ),
     ]).animate(_controller);
 
@@ -94,7 +97,7 @@ class _AcilisAnimasyonEkraniState extends State<AcilisAnimasyonEkrani>
       ),
       TweenSequenceItem(
         tween: ConstantTween<double>(1.0),
-        weight: 24,
+        weight: 26,
       ),
       TweenSequenceItem(
         tween: Tween<double>(begin: 1.0, end: 0.0)
@@ -103,21 +106,37 @@ class _AcilisAnimasyonEkraniState extends State<AcilisAnimasyonEkrani>
       ),
       TweenSequenceItem(
         tween: ConstantTween<double>(0.0),
-        weight: 30,
+        weight: 28,
       ),
     ]).animate(_controller);
 
     _fadeAnimation = Tween<double>(begin: 1.0, end: 0.0).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.54, 0.98, curve: Curves.easeOutQuad),
+        curve: const Interval(0.56, 1.0, curve: Curves.easeOutCubic),
       ),
     );
+  }
 
-    _controller.forward().whenComplete(() {
-      if (mounted) {
-        widget.onAnimationComplete?.call();
-      }
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+
+    // Logoyu önceden belleğe çöz ve ilk kare oturduktan sonra animasyonu başlat
+    precacheImage(const AssetImage('assets/spd_clean_icon.png'), context)
+        .catchError((_) {})
+        .whenComplete(() {
+      if (!mounted) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _controller.forward().whenComplete(() {
+          if (mounted) {
+            widget.onAnimationComplete?.call();
+          }
+        });
+      });
     });
   }
 
@@ -129,11 +148,11 @@ class _AcilisAnimasyonEkraniState extends State<AcilisAnimasyonEkrani>
 
   @override
   Widget build(BuildContext context) {
-    // Sistem arayüzünün koyu/açık moduna göre dinamik açılış teması
     final platformBrightness = MediaQuery.platformBrightnessOf(context);
     final isDark = platformBrightness == Brightness.dark;
     final bgColor = isDark ? const Color(0xFF000000) : const Color(0xFFF8FAFC);
-    final accent = isDark ? const Color(0xFF14B8A6) : const Color(0xFF0F7C86);
+    final themePrimary = AppTheme.primary(context, listen: false);
+    final themeGlow = AppTheme.glow(context, listen: false);
     final titleColor = isDark ? Colors.white : const Color(0xFF0F172A);
     final subtitleColor = isDark ? Colors.white60 : const Color(0xFF64748B);
 
@@ -147,107 +166,120 @@ class _AcilisAnimasyonEkraniState extends State<AcilisAnimasyonEkrani>
               statusBarColor: Colors.transparent,
               systemNavigationBarColor: bgColor,
             ),
-      child: FadeTransition(
-        opacity: _fadeAnimation,
-        child: Container(
-          color: bgColor,
-          width: double.infinity,
-          height: double.infinity,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              // Ortam parıltı halkası
-              AnimatedBuilder(
-                animation: _controller,
-                builder: (_, __) {
-                  return Transform.scale(
-                    scale: _glowScaleAnimation.value,
-                    child: Opacity(
-                      opacity: _glowOpacityAnimation.value,
-                      child: Container(
-                        width: 190,
-                        height: 190,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: RadialGradient(
-                            colors: [
-                              accent.withValues(alpha: isDark ? 0.42 : 0.22),
-                              accent.withValues(alpha: 0.0),
-                            ],
+      child: RepaintBoundary(
+        child: FadeTransition(
+          opacity: _fadeAnimation,
+          child: ColoredBox(
+            color: bgColor,
+            child: SizedBox.expand(
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  // Ortam parıltı halkası — aktif tema rengiyle saf GPU katmanı (sıfır rebuild)
+                  FadeTransition(
+                    opacity: _glowOpacityAnimation,
+                    child: ScaleTransition(
+                      scale: _glowScaleAnimation,
+                      child: RepaintBoundary(
+                        child: Container(
+                          width: 240,
+                          height: 240,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: RadialGradient(
+                              stops: const [0.0, 0.48, 1.0],
+                              colors: [
+                                themePrimary.withValues(
+                                  alpha: isDark ? 0.52 : 0.30,
+                                ),
+                                themeGlow.withValues(
+                                  alpha: isDark ? 0.24 : 0.14,
+                                ),
+                                themeGlow.withValues(alpha: 0.0),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  );
-                },
-              ),
-
-              // Merkez Logo (Koyu modda beyaz, açık modda siyah monokrom logo)
-              ScaleTransition(
-                scale: _scaleAnimation,
-                child: SizedBox(
-                  width: 112,
-                  height: 112,
-                  child: Image.asset(
-                    'assets/spd_clean_icon.png',
-                    fit: BoxFit.contain,
-                    filterQuality: FilterQuality.high,
-                    color: isDark ? Colors.white : Colors.black,
-                    colorBlendMode: BlendMode.srcIn,
-                    errorBuilder: (_, __, ___) {
-                      return Image.asset(
-                        'assets/notification_icon.png',
-                        fit: BoxFit.contain,
-                        filterQuality: FilterQuality.high,
-                        color: isDark ? Colors.white : Colors.black,
-                        colorBlendMode: BlendMode.srcIn,
-                      );
-                    },
                   ),
-                ),
-              ),
 
-              // Alt marka etiketi (animasyonun ilk yarısında zarif görünür, genleşirken erir)
-              Positioned(
-                bottom: 56,
-                left: 24,
-                right: 24,
-                child: FadeTransition(
-                  opacity: _titleOpacityAnimation,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Şantiye Puantaj Defteri',
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.2,
-                          color: titleColor,
-                          decoration: TextDecoration.none,
+                  // Merkez Logo — RepaintBoundary + düşük bellekli cacheWidth ile 120 FPS
+                  ScaleTransition(
+                    scale: _scaleAnimation,
+                    child: RepaintBoundary(
+                      child: SizedBox(
+                        width: 112,
+                        height: 112,
+                        child: Image.asset(
+                          'assets/spd_clean_icon.png',
+                          cacheWidth: 256,
+                          cacheHeight: 256,
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.medium,
+                          color: isDark ? Colors.white : Colors.black,
+                          colorBlendMode: BlendMode.srcIn,
+                          errorBuilder: (_, __, ___) {
+                            return Image.asset(
+                              'assets/notification_icon.png',
+                              cacheWidth: 256,
+                              cacheHeight: 256,
+                              fit: BoxFit.contain,
+                              filterQuality: FilterQuality.medium,
+                              color: isDark ? Colors.white : Colors.black,
+                              colorBlendMode: BlendMode.srcIn,
+                            );
+                          },
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Saha Yönetimi & Akıllı Puantaj',
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: subtitleColor,
-                          decoration: TextDecoration.none,
+                    ),
+                  ),
+
+                  // Alt marka etiketi
+                  Positioned(
+                    bottom: 56,
+                    left: 24,
+                    right: 24,
+                    child: FadeTransition(
+                      opacity: _titleOpacityAnimation,
+                      child: RepaintBoundary(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Şantiye Puantaj Defteri',
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.2,
+                                color: titleColor,
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Saha Yönetimi & Akıllı Puantaj',
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: subtitleColor,
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -257,9 +289,8 @@ class _AcilisAnimasyonEkraniState extends State<AcilisAnimasyonEkrani>
 
 /// Uygulama açılış kapısı:
 /// AuthGate (Wrapper + AnaMenuEkrani) animasyonun ALTINDA baştan yüklenir.
-/// Böylece 1.18s'lik açılış animasyonu oynarken Firestore önbelleği ve ana panel
-/// sessizce hazırlanır; animasyon eriyip bittiğinde arada hiçbir loading halkası
-/// olmadan doğrudan hazır Ana Menü açılır.
+/// Açılış animasyonu oynarken alttaki tüm arka plan animasyonları (TickerMode)
+/// duraklatılır; böylece GPU tamamen açılış animasyonuna odaklanır ve sıfır takılma olur.
 class AppLaunchGate extends StatefulWidget {
   const AppLaunchGate({super.key});
 
@@ -275,21 +306,23 @@ class _AppLaunchGateState extends State<AppLaunchGate> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        const AuthGate(key: ValueKey('main_auth_gate')),
+        RepaintBoundary(
+          child: TickerMode(
+            enabled: _animationFinished,
+            child: const AuthGate(key: ValueKey('main_auth_gate')),
+          ),
+        ),
         if (!_animationFinished)
           Positioned.fill(
-            child: IgnorePointer(
-              ignoring: false,
-              child: AcilisAnimasyonEkrani(
-                key: const ValueKey('isolated_splash_screen'),
-                onAnimationComplete: () {
-                  if (mounted) {
-                    setState(() {
-                      _animationFinished = true;
-                    });
-                  }
-                },
-              ),
+            child: AcilisAnimasyonEkrani(
+              key: const ValueKey('isolated_splash_screen'),
+              onAnimationComplete: () {
+                if (mounted) {
+                  setState(() {
+                    _animationFinished = true;
+                  });
+                }
+              },
             ),
           ),
       ],
@@ -326,8 +359,10 @@ class AcilisYuklemeEkrani extends StatelessWidget {
                   height: 72,
                   child: Image.asset(
                     'assets/spd_clean_icon.png',
+                    cacheWidth: 192,
+                    cacheHeight: 192,
                     fit: BoxFit.contain,
-                    filterQuality: FilterQuality.high,
+                    filterQuality: FilterQuality.medium,
                     color: isDark ? Colors.white : Colors.black,
                     colorBlendMode: BlendMode.srcIn,
                   ),

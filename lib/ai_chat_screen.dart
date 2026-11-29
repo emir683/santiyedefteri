@@ -375,9 +375,10 @@ class _AIChatScreenState extends State<AIChatScreen>
       case AIActionType.addWorker:
         final name = (card.data['ad'] ?? card.data['name'] ?? '').toString().trim();
         final isciTuru = (card.data['isciTuru'] ?? 'Çekirdek Ekip').toString();
-        final wage = (card.data['gunlukMaas'] ?? card.data['wage'] is num)
-            ? ((card.data['gunlukMaas'] ?? card.data['wage']) as num).toDouble()
-            : (double.tryParse('${card.data['gunlukMaas'] ?? card.data['wage']}') ?? 0.0);
+        final rawWage = card.data['gunlukMaas'] ?? card.data['wage'];
+        final wage = (rawWage is num)
+            ? rawWage.toDouble()
+            : (double.tryParse('${rawWage ?? ''}'.replaceAll(',', '.')) ?? 0.0);
 
         if (name.isEmpty) {
           throw Exception('Personel adı boş olamaz.');
@@ -395,9 +396,10 @@ class _AIChatScreenState extends State<AIChatScreen>
       case AIActionType.addPayment:
         final workerId = (card.data['worker_id'] ?? '').toString();
         final workerName = (card.data['worker'] ?? '').toString().trim();
-        final amount = (card.data['miktar'] ?? card.data['amount'] is num)
-            ? ((card.data['miktar'] ?? card.data['amount']) as num).toDouble()
-            : (double.tryParse('${card.data['miktar'] ?? card.data['amount']}') ?? 0.0);
+        final rawAmount = card.data['miktar'] ?? card.data['amount'];
+        final amount = (rawAmount is num)
+            ? rawAmount.toDouble()
+            : (double.tryParse('${rawAmount ?? ''}'.replaceAll(',', '.')) ?? 0.0);
 
         if (amount <= 0) {
           throw Exception('Geçerli bir avans tutarı belirtilmelidir.');
@@ -443,9 +445,10 @@ class _AIChatScreenState extends State<AIChatScreen>
             (card.data['odemeYapan'] ?? 'İşveren / Hakediş Tahsilatı')
                 .toString()
                 .trim();
-        final amount = (card.data['miktar'] ?? card.data['amount'] is num)
-            ? ((card.data['miktar'] ?? card.data['amount']) as num).toDouble()
-            : (double.tryParse('${card.data['miktar'] ?? card.data['amount']}') ?? 0.0);
+        final rawAmount = card.data['miktar'] ?? card.data['amount'];
+        final amount = (rawAmount is num)
+            ? rawAmount.toDouble()
+            : (double.tryParse('${rawAmount ?? ''}'.replaceAll(',', '.')) ?? 0.0);
 
         if (amount <= 0) {
           throw Exception('Geçerli bir ödeme tutarı belirtilmelidir.');
@@ -526,15 +529,15 @@ class _AIChatScreenState extends State<AIChatScreen>
           }
         }
 
-        final yemek = (card.data['yemekGideri'] ?? card.data['yemek'] is num)
-            ? ((card.data['yemekGideri'] ?? card.data['yemek']) as num).toDouble()
-            : (double.tryParse('${card.data['yemekGideri'] ?? card.data['yemek']}') ?? 0.0);
-        final benzin = (card.data['benzinGideri'] ?? card.data['benzin'] is num)
-            ? ((card.data['benzinGideri'] ?? card.data['benzin']) as num).toDouble()
-            : (double.tryParse('${card.data['benzinGideri'] ?? card.data['benzin']}') ?? 0.0);
-        final ekMasraf = (card.data['ekMasraflar'] ?? card.data['ek_masraf'] is num)
-            ? ((card.data['ekMasraflar'] ?? card.data['ek_masraf']) as num).toDouble()
-            : (double.tryParse('${card.data['ekMasraflar'] ?? card.data['ek_masraf']}') ?? 0.0);
+        double _parseGider(dynamic v1, dynamic v2) {
+          final raw = v1 ?? v2;
+          if (raw is num) return raw.toDouble();
+          return double.tryParse('${raw ?? ''}'.replaceAll(',', '.')) ?? 0.0;
+        }
+
+        final yemek = _parseGider(card.data['yemekGideri'], card.data['yemek']);
+        final benzin = _parseGider(card.data['benzinGideri'], card.data['benzin']);
+        final ekMasraf = _parseGider(card.data['ekMasraflar'], card.data['ek_masraf']);
         final aciklama = (card.data['aciklama'] ?? 'ŞPD AI ile oluşturuldu.').toString();
 
         final bugun = DateTime.now();

@@ -221,6 +221,24 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/widgetCadButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:layout_weight="0.80"
+            android:background="@drawable/widget_footer_background"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
+            android:text="CAD"
+            android:textColor="#F1F5F9"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/widgetMonthButton"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -234,30 +252,12 @@
             android:paddingTop="10dp"
             android:paddingBottom="10dp"
             android:text="Ay Sonu"
-            android:textColor="#EAFDFC"
+            android:textColor="#F1F5F9"
             android:textSize="10.5sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widgetWorkersButton"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="2dp"
-            android:layout_marginEnd="2dp"
-            android:layout_weight="0.8"
-            android:background="@drawable/widget_footer_background"
-            android:ellipsize="end"
-            android:gravity="center"
-            android:maxLines="1"
-            android:paddingTop="10dp"
-            android:paddingBottom="10dp"
-            android:text="İşçiler"
-            android:textColor="#EAFDFC"
-            android:textSize="10.5sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/widgetSitesButton"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
@@ -268,8 +268,8 @@
             android:maxLines="1"
             android:paddingTop="10dp"
             android:paddingBottom="10dp"
-            android:text="Şantiye"
-            android:textColor="#EAFDFC"
+            android:text="İşçiler"
+            android:textColor="#F1F5F9"
             android:textSize="10.5sp"
             android:textStyle="bold" />
     </LinearLayout>

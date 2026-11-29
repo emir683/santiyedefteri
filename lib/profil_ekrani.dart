@@ -15,6 +15,7 @@ import 'widgets/saha_rol_secici_formu.dart';
 import 'widgets/qr_islemleri_widgets.dart';
 import 'join_team_page.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class ProfilEkrani extends StatefulWidget {
   const ProfilEkrani({super.key});
@@ -1580,6 +1581,52 @@ class _ProfilEkraniState extends State<ProfilEkrani> {
                       ),
                       const SizedBox(height: 16),
                     ],
+
+                    // GİZLİLİK POLİTİKASI & KULLANIM KOŞULLARI
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.privacy_tip_outlined, size: 18),
+                            label: const Text(
+                              "Gizlilik Politikası",
+                              style: TextStyle(fontSize: 12.5),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+                              side: BorderSide(color: _themePrimary.withValues(alpha: 0.45)),
+                              foregroundColor: _themeContrastIcon,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            ),
+                            onPressed: () => launchUrl(
+                              Uri.parse('https://emir683.github.io/santiyedefteri/'),
+                              mode: LaunchMode.externalApplication,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.description_outlined, size: 18),
+                            label: const Text(
+                              "Kullanım Koşulları",
+                              style: TextStyle(fontSize: 12.5),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+                              side: BorderSide(color: _themePrimary.withValues(alpha: 0.45)),
+                              foregroundColor: _themeContrastIcon,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            ),
+                            onPressed: () => launchUrl(
+                              Uri.parse('https://emir683.github.io/santiyedefteri/#kullanim-kosullari'),
+                              mode: LaunchMode.externalApplication,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
 
                     // HESABIMI VE VERİLERİMİ SİL
                     SizedBox(

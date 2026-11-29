@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'ay_sonu_rapor_ekrani.dart';
+import 'dwg_goruntuleyici_ekrani.dart';
 import 'gunluk_rapor_ekrani.dart';
 import 'isci_ekrani.dart';
 import 'join_team_page.dart';
@@ -224,6 +225,9 @@ class DeepLinkService {
 
       Widget targetPage;
       switch (route) {
+        case '/cad':
+          targetPage = const DwgGoruntuleyiciEkrani();
+          break;
         case '/month-summary':
           targetPage = AySonuRaporEkrani(teamId: teamId);
           break;

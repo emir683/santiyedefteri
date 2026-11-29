@@ -43,15 +43,20 @@ class HizliAraclarWidgetProvider : AppWidgetProvider() {
         val widgetData = HomeWidgetPlugin.getData(context)
         val teamName = widgetData.getString("km_team_name", "Şantiye Defteri") ?: "Şantiye Defteri"
         val workerCount = readWidgetIntSafely(widgetData, "km_worker_count")
-        val siteCount = readWidgetIntSafely(widgetData, "km_site_count")
 
         val views = RemoteViews(context.packageName, R.layout.hizli_araclar_widget).apply {
             setTextViewText(R.id.haTeamName, teamName)
-            setTextViewText(R.id.haWorkerCount, workerCount.toString())
-            setTextViewText(R.id.haSiteCount, siteCount.toString())
+            setTextViewText(
+                R.id.haWorkerLabel,
+                if (workerCount > 0) "İşçi ($workerCount)" else "İşçiler"
+            )
             setOnClickPendingIntent(
                 R.id.haBtnDaily,
                 createWidgetDeepLinkIntent(context, "/quick-report", 20260411)
+            )
+            setOnClickPendingIntent(
+                R.id.haBtnCad,
+                createWidgetDeepLinkIntent(context, "/cad", 20260415)
             )
             setOnClickPendingIntent(
                 R.id.haBtnMonth,
@@ -60,10 +65,6 @@ class HizliAraclarWidgetProvider : AppWidgetProvider() {
             setOnClickPendingIntent(
                 R.id.haBtnWorkers,
                 createWidgetDeepLinkIntent(context, "/workers", 20260413)
-            )
-            setOnClickPendingIntent(
-                R.id.haBtnSites,
-                createWidgetDeepLinkIntent(context, "/sites", 20260414)
             )
         }
         appWidgetManager.updateAppWidget(appWidgetId, views)

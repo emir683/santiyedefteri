@@ -1,4 +1,6 @@
+import 'dart:io' show Platform;
 import 'dart:ui';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart';
@@ -365,9 +367,11 @@ class _EkipYonetimiEkraniState extends State<EkipYonetimiEkrani> {
           path: '/katil',
           queryParameters: {'ad': ekipAdi, 'id': ekipId},
         ).toString();
-    const String storeLinks =
-        "• iPhone (App Store / TestFlight): https://apps.apple.com/app/santiye-puantaj-defteri/id6741753947\n"
-        "• Android (Google Play): https://play.google.com/store/apps/details?id=com.emircf.santiyepuantaj";
+    final bool isIOS = !kIsWeb && Platform.isIOS;
+    final String storeLinks = isIOS
+        ? "• App Store: https://apps.apple.com/app/santiye-puantaj-defteri/id6741753947"
+        : "• iPhone (App Store): https://apps.apple.com/app/santiye-puantaj-defteri/id6741753947\n"
+          "• Android (Google Play): https://play.google.com/store/apps/details?id=com.emircf.santiyepuantaj";
     final String mesaj =
         "🏗️ Şantiye Puantaj Defteri\n\n“$ekipAdi” ekibine katılmak için bağlantıya dokunun:\n$deepLink\n\nUygulama henüz telefonunuzda yüklü değilse:\n$storeLinks";
 

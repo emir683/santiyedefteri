@@ -5,4 +5,5 @@
     <string name="hizli_araclar_widget_name">Hızlı Araçlar</string>
     <string name="gunluk_rapor_widget_name">Hızlı Günlük Rapor</string>
     <string name="ay_sonu_widget_name">Ay Sonu Raporu</string>
+    <string name="cad_widget_name">CAD / DWG Çizim</string>
 </resources>

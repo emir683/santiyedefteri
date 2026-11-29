@@ -104,7 +104,6 @@
 		<string>mailto</string>
 		<string>whatsapp</string>
 		<string>itms-apps</string>
-		<string>itms-beta</string>
 	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>
@@ -116,7 +115,6 @@
 	<string>Şantiye raporlarına ve belgelere fotoğraf çekip eklemek için kamera erişimi gereklidir.</string>
 	<key>UIBackgroundModes</key>
 	<array>
-		<string>fetch</string>
 		<string>remote-notification</string>
 	</array>
 	<key>CFBundleDocumentTypes</key>
